@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.Telephony
 import androidx.core.content.ContextCompat
 import com.example.lumialaunchertile.model.LiveTileContent
+import com.example.lumialaunchertile.model.LiveTileType
 
 data class SmsMessage(
     val address: String,
@@ -26,7 +27,7 @@ class SmsManager(private val context: Context) {
 
     fun getUnreadMessagesInfo(): LiveTileContent {
         if (!hasReadSmsPermission()) {
-            return LiveTileContent(count = 0, text = "Grant SMS permission", messages = emptyList())
+            return LiveTileContent(count = 0, text = "Grant SMS permission", messages = emptyList(), type = LiveTileType.MESSAGE)
         }
 
         try {
@@ -50,7 +51,7 @@ class SmsManager(private val context: Context) {
             android.util.Log.d("SmsManager", "Total UNREAD messages count: $actualUnreadCount")
 
             if (actualUnreadCount == 0) {
-                return LiveTileContent(count = 0, text = "No new messages", messages = emptyList())
+                return LiveTileContent(count = 0, text = "No new messages", messages = emptyList(), type = LiveTileType.MESSAGE)
             }
 
             // Step 2: Get the recent 5 UNREAD messages for display (still filtering READ = 0)
@@ -104,14 +105,15 @@ class SmsManager(private val context: Context) {
             return LiveTileContent(
                 count = actualUnreadCount,  // ONLY UNREAD messages count
                 text = primaryText,
-                messages = messagesList
+                messages = messagesList,
+                type = LiveTileType.MESSAGE
             )
         } catch (e: Exception) {
             e.printStackTrace()
-            return LiveTileContent(count = 0, text = "Error reading SMS", messages = emptyList())
+            return LiveTileContent(count = 0, text = "Error reading SMS", messages = emptyList(), type = LiveTileType.MESSAGE)
         }
 
-        return LiveTileContent(count = 0, text = "No messages", messages = emptyList())
+        return LiveTileContent(count = 0, text = "No messages", messages = emptyList(), type = LiveTileType.MESSAGE)
     }
 
     fun getAllMessages(limit: Int = 50): List<SmsMessage> {

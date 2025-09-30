@@ -12,8 +12,19 @@ enum class TileSize(val columnSpan: Int, val rowSpan: Int) {
 data class LiveTileContent(
     val count: Int = 0,
     val text: String = "",
-    val messages: List<String> = emptyList()  // Multiple messages to cycle through
+    val messages: List<String> = emptyList(),  // Multiple messages to cycle through
+    val temperature: String = "",  // For weather tile
+    val weatherCondition: String = "",  // For weather tile
+    val location: String = "",  // For weather tile
+    val type: LiveTileType = LiveTileType.MESSAGE
 )
+
+enum class LiveTileType {
+    MESSAGE,
+    WEATHER,
+    EMAIL,
+    CALENDAR
+}
 
 data class Tile(
     val id: String,

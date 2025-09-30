@@ -37,6 +37,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     private lateinit var tilePreferences: com.example.lumialaunchertile.manager.TilePreferences
     private lateinit var smsManager: SmsManager
+    private lateinit var calendarManager: com.example.lumialaunchertile.manager.CalendarManager
 
     private val requestSmsPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -49,18 +50,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val requestCalendarPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            Log.d("MainActivity", "Calendar permission granted")
+        } else {
+            Log.d("MainActivity", "Calendar permission denied")
+            Toast.makeText(this, "Calendar permission required for live Calendar tile", Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         tilePreferences = com.example.lumialaunchertile.manager.TilePreferences(this)
         smsManager = SmsManager(this)
+        calendarManager = com.example.lumialaunchertile.manager.CalendarManager(this)
 
         // Request SMS permission if not granted
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS)
             != PackageManager.PERMISSION_GRANTED
         ) {
             requestSmsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+        }
+
+        // Request Calendar permission if not granted
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestCalendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
         }
 
         setContent {
@@ -94,8 +114,8 @@ class MainActivity : ComponentActivity() {
                     Log.d("MainActivity", "Created ${loadedTiles?.size ?: 0} tiles")
 
                     installedApps = apps
-                    // Update Messages tile with live content immediately
-                    tiles = updateMessagesTile(loadedTiles ?: emptyList())
+                    // Update all live tiles with content immediately
+                    tiles = updateAllLiveTiles(loadedTiles ?: emptyList())
                 } catch (e: Exception) {
                     Log.e("MainActivity", "Error loading apps", e)
                     errorMessage = e.message
@@ -104,12 +124,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Refresh Messages tile periodically
+            // Refresh all live tiles periodically
             LaunchedEffect(tiles) {
                 if (tiles != null) {
                     while (true) {
                         delay(10000) // Refresh every 10 seconds
-                        tiles = updateMessagesTile(tiles!!)
+                        tiles = updateAllLiveTiles(tiles!!)
                     }
                 }
             }
@@ -141,10 +161,9 @@ class MainActivity : ComponentActivity() {
                                 launchApp(tile)
                             },
                             onTilesChanged = { updatedTiles ->
-                                // Update Messages tile with latest content before saving
-                                val tilesWithLiveContent = updateMessagesTile(updatedTiles)
-                                tiles = tilesWithLiveContent
-                                tilePreferences.saveTiles(tilesWithLiveContent)
+                                // No need to update live content here - will happen in periodic refresh
+                                tiles = updatedTiles
+                                tilePreferences.saveTiles(updatedTiles)
                             },
                             onOpenAppDrawer = { showAppDrawer = true },
                             onCloseAppDrawer = { showAppDrawer = false },
@@ -221,19 +240,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun updateMessagesTile(tiles: List<Tile>): List<Tile> {
+    private suspend fun updateAllLiveTiles(tiles: List<Tile>): List<Tile> {
         return tiles.map { tile ->
-            // Check if this is the Messages app tile
-            if (isMessagingApp(tile.packageName)) {
-                // Only update medium and wide tiles
-                if (tile.size != com.example.lumialaunchertile.model.TileSize.SMALL) {
+            // Update Messages and Calendar live tiles
+            when {
+                isMessagingApp(tile.packageName) && tile.size != com.example.lumialaunchertile.model.TileSize.SMALL -> {
                     val liveContent = smsManager.getUnreadMessagesInfo()
                     tile.copy(liveContent = liveContent)
-                } else {
-                    tile
                 }
-            } else {
-                tile
+                isCalendarApp(tile.packageName) && tile.size != com.example.lumialaunchertile.model.TileSize.SMALL -> {
+                    val liveContent = calendarManager.getUpcomingEvents()
+                    tile.copy(liveContent = liveContent)
+                }
+                else -> tile
             }
         }
     }
@@ -247,5 +266,16 @@ class MainActivity : ComponentActivity() {
             "com.android.messaging"                // AOSP Messaging
         )
         return messagingPackages.contains(packageName)
+    }
+
+    private fun isCalendarApp(packageName: String): Boolean {
+        // Common calendar app package names
+        val calendarPackages = listOf(
+            "com.google.android.calendar",         // Google Calendar
+            "com.android.calendar",                 // Stock Android Calendar
+            "com.samsung.android.calendar",         // Samsung Calendar
+            "com.microsoft.office.outlook"          // Outlook (has calendar)
+        )
+        return calendarPackages.contains(packageName)
     }
 }

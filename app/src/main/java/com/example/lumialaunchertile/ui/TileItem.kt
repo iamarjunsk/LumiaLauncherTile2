@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.lumialaunchertile.model.LiveTileType
 import com.example.lumialaunchertile.model.Tile
 import com.example.lumialaunchertile.model.TileSize
 
@@ -183,12 +184,21 @@ fun TileItem(
                         )
                     }
                 }
-                else -> {
+                TileSize.MEDIUM, TileSize.WIDE -> {
                     // Medium and Wide tiles: Icon at top, label at bottom (Windows Phone style)
                     // Show live content if available
-                    if (tile.liveContent != null && tile.liveContent.count > 0) {
-                        // Live tile with animated content (Windows Phone style)
-                        AnimatedContent(
+                    if (tile.liveContent != null) {
+                        // Determine if we should show live content
+                        val showLiveContent = when (tile.liveContent.type) {
+                            LiveTileType.MESSAGE -> tile.liveContent.count > 0
+                            LiveTileType.WEATHER -> tile.liveContent.temperature.isNotEmpty()
+                            LiveTileType.EMAIL -> tile.liveContent.count > 0
+                            LiveTileType.CALENDAR -> tile.liveContent.count > 0
+                        }
+
+                        if (showLiveContent) {
+                            // Live tile with animated content (Windows Phone style)
+                            AnimatedContent(
                             targetState = liveContentState,
                             transitionSpec = {
                                 // Slide up animation (Windows Phone style)
@@ -204,39 +214,245 @@ fun TileItem(
                             label = "live_tile_content",
                             modifier = Modifier.fillMaxSize()
                         ) { state ->
-                            when (state) {
-                                0 -> {
-                                    // View 1: Icon + Unread count emphasis (large)
-                                    Column(
-                                        modifier = Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        // Icon at top
-                                        tile.icon?.let { icon ->
-                                            Image(
-                                                bitmap = icon,
-                                                contentDescription = tile.label,
-                                                modifier = Modifier.size(40.dp)
-                                            )
-                                        }
+                            // Render based on tile type
+                            when (tile.liveContent.type) {
+                                LiveTileType.WEATHER -> {
+                                    // Weather tile views
+                                    when (state) {
+                                        0 -> {
+                                            // View 1: Icon + Temperature (large)
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(40.dp)
+                                                    )
+                                                }
 
-                                        // Count at bottom
-                                        Column {
-                                            Text(
-                                                text = "${tile.liveContent.count}",
-                                                color = Color.White,
-                                                fontSize = 48.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = if (tile.liveContent.count == 1) "new message" else "new messages",
-                                                color = Color.White.copy(alpha = 0.9f),
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
+                                                Column {
+                                                    Text(
+                                                        text = tile.liveContent.temperature,
+                                                        color = Color.White,
+                                                        fontSize = 56.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Text(
+                                                        text = tile.liveContent.weatherCondition,
+                                                        color = Color.White.copy(alpha = 0.9f),
+                                                        fontSize = 16.sp,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        1 -> {
+                                            // View 2: Location + Condition
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    tile.icon?.let { icon ->
+                                                        Image(
+                                                            bitmap = icon,
+                                                            contentDescription = tile.label,
+                                                            modifier = Modifier.size(36.dp)
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = tile.liveContent.temperature,
+                                                        color = Color.White,
+                                                        fontSize = 28.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+
+                                                Column {
+                                                    Text(
+                                                        text = tile.liveContent.location,
+                                                        color = Color.White,
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                    Text(
+                                                        text = tile.liveContent.text,
+                                                        color = Color.White.copy(alpha = 0.9f),
+                                                        fontSize = 12.sp,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        else -> {
+                                            // View 3: Full details
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.Center
+                                            ) {
+                                                Text(
+                                                    text = tile.liveContent.temperature,
+                                                    color = Color.White,
+                                                    fontSize = 48.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = tile.liveContent.location,
+                                                    color = Color.White,
+                                                    fontSize = 16.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                                Text(
+                                                    text = tile.liveContent.weatherCondition,
+                                                    color = Color.White.copy(alpha = 0.85f),
+                                                    fontSize = 14.sp
+                                                )
+                                            }
                                         }
                                     }
                                 }
+                                LiveTileType.EMAIL -> {
+                                    // Email tile views (similar to Messages)
+                                    when (state) {
+                                        0 -> {
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(40.dp)
+                                                    )
+                                                }
+
+                                                Column {
+                                                    Text(
+                                                        text = "${tile.liveContent.count}",
+                                                        color = Color.White,
+                                                        fontSize = 48.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Text(
+                                                        text = if (tile.liveContent.count == 1) "unread email" else "unread emails",
+                                                        color = Color.White.copy(alpha = 0.9f),
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        1 -> {
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    tile.icon?.let { icon ->
+                                                        Image(
+                                                            bitmap = icon,
+                                                            contentDescription = tile.label,
+                                                            modifier = Modifier.size(36.dp)
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = "${tile.liveContent.count}",
+                                                        color = Color.White,
+                                                        fontSize = 24.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+
+                                                Text(
+                                                    text = tile.liveContent.text,
+                                                    color = Color.White,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Normal,
+                                                    maxLines = 3,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
+                                        }
+                                        else -> {
+                                            val displayMessage = if (tile.liveContent.messages.isNotEmpty()) {
+                                                tile.liveContent.messages.getOrNull(messageIndex) ?: tile.liveContent.text
+                                            } else {
+                                                tile.liveContent.text
+                                            }
+
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(32.dp)
+                                                    )
+                                                }
+
+                                                Text(
+                                                    text = displayMessage,
+                                                    color = Color.White,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 4,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                LiveTileType.MESSAGE -> {
+                                    // Messages tile views (original)
+                                    when (state) {
+                                        0 -> {
+                                            // View 1: Icon + Unread count emphasis (large)
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                // Icon at top
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(40.dp)
+                                                    )
+                                                }
+
+                                                // Count at bottom
+                                                Column {
+                                                    Text(
+                                                        text = "${tile.liveContent.count}",
+                                                        color = Color.White,
+                                                        fontSize = 48.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Text(
+                                                        text = if (tile.liveContent.count == 1) "new message" else "new messages",
+                                                        color = Color.White.copy(alpha = 0.9f),
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                            }
+                                        }
                                 1 -> {
                                     // View 2: Icon + First message with count
                                     Column(
@@ -310,10 +526,98 @@ fun TileItem(
                                     }
                                 }
                             }
+                                }
+                                LiveTileType.CALENDAR -> {
+                                    // Calendar tile views
+                                    when (state) {
+                                        0 -> {
+                                            // View 1: Icon + Next event
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(40.dp)
+                                                    )
+                                                }
+
+                                                Text(
+                                                    text = tile.liveContent.text,
+                                                    color = Color.White,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 4,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 18.sp
+                                                )
+                                            }
+                                        }
+                                        1 -> {
+                                            // View 2: Icon + Event preview
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(36.dp)
+                                                    )
+                                                }
+
+                                                Text(
+                                                    text = tile.liveContent.text,
+                                                    color = Color.White,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Normal,
+                                                    maxLines = 3,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
+                                        }
+                                        else -> {
+                                            // View 3: Cycle through individual events
+                                            val displayEvent = if (tile.liveContent.messages.isNotEmpty()) {
+                                                tile.liveContent.messages.getOrNull(messageIndex) ?: tile.liveContent.text
+                                            } else {
+                                                tile.liveContent.text
+                                            }
+
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(32.dp)
+                                                    )
+                                                }
+
+                                                Text(
+                                                    text = displayEvent,
+                                                    color = Color.White,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 4,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    } else {
-                        // Normal tile without live content
-                        Column(
+                        } else {
+                // Normal tile without live content (when showLiveContent is false)
+                Column(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -335,7 +639,31 @@ fun TileItem(
                             )
                         }
                     }
+                } else {
+                    // Normal tile without live content (when tile.liveContent is null)
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        tile.icon?.let { icon ->
+                            Image(
+                                bitmap = icon,
+                                contentDescription = tile.label,
+                                modifier = Modifier.size(56.dp)
+                            )
+                        }
+
+                        Text(
+                            text = tile.label,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
+            }
             }
         }
 
