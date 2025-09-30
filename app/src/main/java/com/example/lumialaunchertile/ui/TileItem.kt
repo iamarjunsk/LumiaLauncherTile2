@@ -7,7 +7,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -27,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.pointer.pointerInput
@@ -45,14 +49,23 @@ fun TileItem(
     onClick: () -> Unit,
     onLongPress: () -> Unit = {},
     onResize: () -> Unit = {},
+    onDragStart: () -> Unit = {},
+    onDrag: (Offset) -> Unit = {},
+    onDragEnd: () -> Unit = {},
     isResizeMode: Boolean = false,
+    isDragging: Boolean = false,
+    isDragEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && !isResizeMode) 0.95f else 1f,
+        targetValue = when {
+            isDragging -> 1.1f
+            isPressed && !isResizeMode -> 0.95f
+            else -> 1f
+        },
         animationSpec = tween(durationMillis = 100),
         label = "tile_press_scale"
     )
@@ -60,20 +73,62 @@ fun TileItem(
     val width = tileSize * tile.size.columnSpan + (4.dp * (tile.size.columnSpan - 1))
     val height = tileSize * tile.size.rowSpan + (4.dp * (tile.size.rowSpan - 1))
 
+    var isInDragMode by remember { mutableStateOf(false) }
+
     Box(
         modifier = modifier
             .size(width = width, height = height)
             .scale(scale)
+            .shadow(if (isDragging) 8.dp else 0.dp)
+            .then(
+                if (isDragEnabled && !isDragging) {
+                    Modifier.border(3.dp, Color.White.copy(alpha = 0.8f))
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(tile.backgroundColor)
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onLongPress = { onLongPress() },
-                        onTap = { if (!isResizeMode) onClick() }
-                    )
+                .background(tile.backgroundColor.copy(alpha = if (isDragging) 0.9f else 1f))
+                .pointerInput(tile.id, isResizeMode, isDragEnabled) {
+                    if (isResizeMode) {
+                        // In resize mode, only detect taps
+                        detectTapGestures(
+                            onTap = { onClick() }
+                        )
+                    } else if (isDragEnabled) {
+                        // Drag-enabled mode: only detect drag gestures
+                        detectDragGestures(
+                            onDragStart = {
+                                isInDragMode = true
+                                onDragStart()
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                onDrag(dragAmount)
+                            },
+                            onDragEnd = {
+                                isInDragMode = false
+                                onDragEnd()
+                            },
+                            onDragCancel = {
+                                isInDragMode = false
+                                onDragEnd()
+                            }
+                        )
+                    } else {
+                        // Normal mode: detect long press and tap only
+                        detectTapGestures(
+                            onLongPress = {
+                                onLongPress()
+                            },
+                            onTap = {
+                                onClick()
+                            }
+                        )
+                    }
                 }
                 .padding(12.dp)
         ) {
