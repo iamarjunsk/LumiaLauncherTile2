@@ -28,9 +28,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    private lateinit var tilePreferences: com.example.lumialaunchertile.manager.TilePreferences
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        tilePreferences = com.example.lumialaunchertile.manager.TilePreferences(this)
 
         setContent {
             var tiles by remember { mutableStateOf<List<Tile>?>(null) }
@@ -38,7 +42,7 @@ class MainActivity : ComponentActivity() {
             var showAppDrawer by remember { mutableStateOf(false) }
             var errorMessage by remember { mutableStateOf<String?>(null) }
 
-            // Load apps asynchronously
+            // Load apps and tiles asynchronously
             LaunchedEffect(Unit) {
                 try {
                     Log.d("MainActivity", "Starting to load apps...")
@@ -51,13 +55,19 @@ class MainActivity : ComponentActivity() {
                     Log.d("MainActivity", "Loaded ${apps.size} apps")
 
                     val loadedTiles = withContext(Dispatchers.Default) {
-                        Log.d("MainActivity", "Creating initial tiles (system apps only)...")
-                        appInfoManager.createInitialTiles(apps)
+                        // Try to load saved tiles first
+                        if (tilePreferences.hasSavedTiles()) {
+                            Log.d("MainActivity", "Loading saved tiles...")
+                            tilePreferences.loadTiles(appInfoManager)
+                        } else {
+                            Log.d("MainActivity", "Creating initial tiles (system apps only)...")
+                            appInfoManager.createInitialTiles(apps)
+                        }
                     }
-                    Log.d("MainActivity", "Created ${loadedTiles.size} initial tiles")
+                    Log.d("MainActivity", "Created ${loadedTiles?.size ?: 0} tiles")
 
                     installedApps = apps
-                    tiles = loadedTiles
+                    tiles = loadedTiles ?: emptyList()
                 } catch (e: Exception) {
                     Log.e("MainActivity", "Error loading apps", e)
                     errorMessage = e.message
@@ -94,6 +104,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onTilesChanged = { updatedTiles ->
                                 tiles = updatedTiles
+                                tilePreferences.saveTiles(updatedTiles)
                             },
                             onOpenAppDrawer = { showAppDrawer = true },
                             onCloseAppDrawer = { showAppDrawer = false },
@@ -116,6 +127,7 @@ class MainActivity : ComponentActivity() {
                                 )
 
                                 tiles = existingTiles + newTile
+                                tilePreferences.saveTiles(tiles!!)
                                 showAppDrawer = false
                                 Toast.makeText(this@MainActivity, "Added ${app.label} to home", Toast.LENGTH_SHORT).show()
                             },
