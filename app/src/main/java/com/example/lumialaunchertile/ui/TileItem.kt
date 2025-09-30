@@ -155,26 +155,63 @@ fun TileItem(
                 }
                 else -> {
                     // Medium and Wide tiles: Icon at top, label at bottom (Windows Phone style)
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        tile.icon?.let { icon ->
-                            Image(
-                                bitmap = icon,
-                                contentDescription = tile.label,
-                                modifier = Modifier.size(56.dp)
+                    // Show live content if available
+                    if (tile.liveContent != null && tile.liveContent.count > 0) {
+                        // Live tile with dynamic content
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            // Top section: Unread count badge
+                            Column {
+                                Text(
+                                    text = "${tile.liveContent.count}",
+                                    color = Color.White,
+                                    fontSize = 32.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (tile.liveContent.count == 1) "new message" else "new messages",
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Normal
+                                )
+                            }
+
+                            // Bottom section: Message preview
+                            Text(
+                                text = tile.liveContent.text,
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                lineHeight = 14.sp
                             )
                         }
+                    } else {
+                        // Normal tile without live content
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            tile.icon?.let { icon ->
+                                Image(
+                                    bitmap = icon,
+                                    contentDescription = tile.label,
+                                    modifier = Modifier.size(56.dp)
+                                )
+                            }
 
-                        Text(
-                            text = tile.label,
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                            Text(
+                                text = tile.label,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

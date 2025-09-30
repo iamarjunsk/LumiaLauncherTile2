@@ -1,11 +1,14 @@
 package com.example.lumialaunchertile
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,22 +22,46 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.core.content.ContextCompat
 import com.example.lumialaunchertile.manager.AppInfo
 import com.example.lumialaunchertile.manager.AppInfoManager
+import com.example.lumialaunchertile.manager.SmsManager
+import com.example.lumialaunchertile.model.LiveTileContent
 import com.example.lumialaunchertile.model.Tile
 import com.example.lumialaunchertile.ui.LauncherHomeScreen
 import com.example.lumialaunchertile.ui.theme.LumiaLauncherTileTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private lateinit var tilePreferences: com.example.lumialaunchertile.manager.TilePreferences
+    private lateinit var smsManager: SmsManager
+
+    private val requestSmsPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            Log.d("MainActivity", "SMS permission granted")
+        } else {
+            Log.d("MainActivity", "SMS permission denied")
+            Toast.makeText(this, "SMS permission required for live Messages tile", Toast.LENGTH_LONG).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         tilePreferences = com.example.lumialaunchertile.manager.TilePreferences(this)
+        smsManager = SmsManager(this)
+
+        // Request SMS permission if not granted
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestSmsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+        }
 
         setContent {
             var tiles by remember { mutableStateOf<List<Tile>?>(null) }
@@ -67,12 +94,23 @@ class MainActivity : ComponentActivity() {
                     Log.d("MainActivity", "Created ${loadedTiles?.size ?: 0} tiles")
 
                     installedApps = apps
-                    tiles = loadedTiles ?: emptyList()
+                    // Update Messages tile with live content immediately
+                    tiles = updateMessagesTile(loadedTiles ?: emptyList())
                 } catch (e: Exception) {
                     Log.e("MainActivity", "Error loading apps", e)
                     errorMessage = e.message
                     installedApps = emptyList()
                     tiles = emptyList()
+                }
+            }
+
+            // Refresh Messages tile periodically
+            LaunchedEffect(tiles) {
+                if (tiles != null) {
+                    while (true) {
+                        delay(10000) // Refresh every 10 seconds
+                        tiles = updateMessagesTile(tiles!!)
+                    }
                 }
             }
 
@@ -103,8 +141,10 @@ class MainActivity : ComponentActivity() {
                                 launchApp(tile)
                             },
                             onTilesChanged = { updatedTiles ->
-                                tiles = updatedTiles
-                                tilePreferences.saveTiles(updatedTiles)
+                                // Update Messages tile with latest content before saving
+                                val tilesWithLiveContent = updateMessagesTile(updatedTiles)
+                                tiles = tilesWithLiveContent
+                                tilePreferences.saveTiles(tilesWithLiveContent)
                             },
                             onOpenAppDrawer = { showAppDrawer = true },
                             onCloseAppDrawer = { showAppDrawer = false },
@@ -179,5 +219,33 @@ class MainActivity : ComponentActivity() {
             }
             y++
         }
+    }
+
+    private fun updateMessagesTile(tiles: List<Tile>): List<Tile> {
+        return tiles.map { tile ->
+            // Check if this is the Messages app tile
+            if (isMessagingApp(tile.packageName)) {
+                // Only update medium and wide tiles
+                if (tile.size != com.example.lumialaunchertile.model.TileSize.SMALL) {
+                    val liveContent = smsManager.getUnreadMessagesInfo()
+                    tile.copy(liveContent = liveContent)
+                } else {
+                    tile
+                }
+            } else {
+                tile
+            }
+        }
+    }
+
+    private fun isMessagingApp(packageName: String): Boolean {
+        // Common messaging app package names
+        val messagingPackages = listOf(
+            "com.google.android.apps.messaging",  // Google Messages
+            "com.android.mms",                     // Stock Android Messaging
+            "com.samsung.android.messaging",       // Samsung Messages
+            "com.android.messaging"                // AOSP Messaging
+        )
+        return messagingPackages.contains(packageName)
     }
 }

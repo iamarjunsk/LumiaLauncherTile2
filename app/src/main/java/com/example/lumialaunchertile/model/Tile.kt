@@ -9,6 +9,11 @@ enum class TileSize(val columnSpan: Int, val rowSpan: Int) {
     WIDE(4, 2)      // 4x2
 }
 
+data class LiveTileContent(
+    val count: Int = 0,
+    val text: String = ""
+)
+
 data class Tile(
     val id: String,
     val label: String,
@@ -17,5 +22,6 @@ data class Tile(
     val backgroundColor: Color,
     val icon: ImageBitmap? = null,
     val gridX: Int,  // Column position (0-5 for 6-column grid)
-    val gridY: Int   // Row position
+    val gridY: Int,  // Row position
+    val liveContent: LiveTileContent? = null  // Optional live tile content
 )
