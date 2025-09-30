@@ -53,7 +53,7 @@ fun LauncherHomeScreen(
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val screenWidth = configuration.screenWidthDp.dp
-    val gridPadding = 8.dp
+    val gridPadding = 16.dp
     val tileSpacing = 4.dp
     val columns = 6
 
@@ -112,7 +112,12 @@ fun LauncherHomeScreen(
         Box(
             modifier = Modifier
                 .size(width = screenWidth, height = totalHeight)
-                .padding(gridPadding)
+                .padding(
+                    start = gridPadding,
+                    end = gridPadding,
+                    top = 48.dp,  // Significant top padding for status bar and breathing room
+                    bottom = gridPadding
+                )
         ) {
             currentTiles.forEach { tile ->
                 val isDragging = draggingTileId == tile.id
@@ -149,24 +154,55 @@ fun LauncherHomeScreen(
                         tile = tile,
                         tileSize = tileSize,
                         onClick = {
-                            if (resizingTileId == null && draggingTileId == null && dragEnabledTileId == null) {
+                            if (resizingTileId != null || dragEnabledTileId != null) {
+                                // Exit resize/drag mode when clicking the tile
+                                resizingTileId = null
+                                dragEnabledTileId = null
+                            } else if (draggingTileId == null) {
                                 onTileClick(tile)
                             }
                         },
                         onLongPress = {
-                            if (draggingTileId == null && dragEnabledTileId == null) {
-                                // Long press enables drag mode for this tile
+                            if (draggingTileId == null) {
+                                // Long press enables BOTH resize and reposition
+                                resizingTileId = tile.id
                                 dragEnabledTileId = tile.id
-                                resizingTileId = null
                             }
                         },
                         onResize = {
                             val newSize = getNextTileSize(tile.size)
+
+                            // Check if the new size fits within grid bounds
+                            if (tile.gridX + newSize.columnSpan > columns) {
+                                // Can't resize - would exceed grid width
+                                return@TileItem
+                            }
+
+                            // Calculate which tiles need to be pushed down due to resize
+                            val pushDownMap = calculateCascadingPushDown(
+                                tile.gridX,
+                                tile.gridY,
+                                newSize,
+                                currentTiles,
+                                tile.id
+                            )
+
+                            // Apply the resize and push down affected tiles
                             val updatedTiles = currentTiles.map { t ->
                                 if (t.id == tile.id) {
+                                    // Resize this tile
                                     t.copy(size = newSize)
-                                } else t
+                                } else {
+                                    // Push down other tiles if needed
+                                    val pushDownRows = pushDownMap[t.id] ?: 0
+                                    if (pushDownRows > 0) {
+                                        t.copy(gridY = t.gridY + pushDownRows)
+                                    } else {
+                                        t
+                                    }
+                                }
                             }
+
                             currentTiles = updatedTiles
                             onTilesChanged(updatedTiles)
                         },
@@ -248,7 +284,9 @@ fun LauncherHomeScreen(
                                 }
 
                                 draggingTileId = null
-                                dragEnabledTileId = null
+                                // Keep drag and resize enabled after drag ends
+                                // dragEnabledTileId stays as tile.id
+                                resizingTileId = tile.id
                                 dragOffset = Offset.Zero
                                 dragStartGridPosition = null
                                 pushedDownTiles = emptyMap()

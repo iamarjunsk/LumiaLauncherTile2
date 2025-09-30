@@ -92,14 +92,22 @@ fun TileItem(
             modifier = Modifier
                 .fillMaxSize()
                 .background(tile.backgroundColor.copy(alpha = if (isDragging) 0.9f else 1f))
+                .then(
+                    // Add clickable for tap detection when in resize/drag mode
+                    if (isResizeMode || isDragEnabled) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            onClick()
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
                 .pointerInput(tile.id, isResizeMode, isDragEnabled) {
-                    if (isResizeMode) {
-                        // In resize mode, only detect taps
-                        detectTapGestures(
-                            onTap = { onClick() }
-                        )
-                    } else if (isDragEnabled) {
-                        // Drag-enabled mode: only detect drag gestures
+                    if (isDragEnabled) {
+                        // Drag-enabled mode: detect drag gestures
                         detectDragGestures(
                             onDragStart = {
                                 isInDragMode = true
@@ -119,7 +127,7 @@ fun TileItem(
                             }
                         )
                     } else {
-                        // Normal mode: detect long press and tap only
+                        // Normal mode: detect long press and tap
                         detectTapGestures(
                             onLongPress = {
                                 onLongPress()

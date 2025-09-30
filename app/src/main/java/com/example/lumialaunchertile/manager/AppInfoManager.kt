@@ -104,9 +104,11 @@ class AppInfoManager(private val context: Context) {
                     if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else maxSize,
                     maxSize
                 )
-                // Use RGB_565 for smaller memory footprint (half the size of ARGB_8888)
-                val bitmap = Bitmap.createBitmap(maxSize, maxSize, Bitmap.Config.RGB_565)
+                // Use ARGB_8888 to support transparency (icons with transparent backgrounds)
+                val bitmap = Bitmap.createBitmap(maxSize, maxSize, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bitmap)
+                // Clear canvas to transparent
+                canvas.drawARGB(0, 0, 0, 0)
                 drawable.setBounds(0, 0, maxSize, maxSize)
                 drawable.draw(canvas)
                 bitmap
