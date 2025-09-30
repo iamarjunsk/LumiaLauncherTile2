@@ -1,6 +1,7 @@
 package com.example.lumialaunchertile.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,18 +30,25 @@ import kotlin.math.roundToInt
 @Composable
 fun LauncherHomeScreen(
     tiles: List<Tile>,
+    installedApps: List<com.example.lumialaunchertile.manager.AppInfo>,
+    showAppDrawer: Boolean,
     onTileClick: (Tile) -> Unit,
     onTilesChanged: (List<Tile>) -> Unit,
+    onOpenAppDrawer: () -> Unit,
+    onCloseAppDrawer: () -> Unit,
+    onAppClick: (com.example.lumialaunchertile.manager.AppInfo) -> Unit,
+    onAddTile: (com.example.lumialaunchertile.manager.AppInfo) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var resizingTileId by remember { mutableStateOf<String?>(null) }
-    var currentTiles by remember { mutableStateOf(tiles) }
-    var originalTiles by remember { mutableStateOf(tiles) }
+    var currentTiles by remember(tiles) { mutableStateOf(tiles) }
+    var originalTiles by remember(tiles) { mutableStateOf(tiles) }
     var draggingTileId by remember { mutableStateOf<String?>(null) }
     var dragEnabledTileId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var dragStartGridPosition by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var pushedDownTiles by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var drawerSwipeOffset by remember { mutableStateOf(0f) }
 
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
@@ -53,20 +62,53 @@ fun LauncherHomeScreen(
     val cellSizePx = with(density) { (tileSize + tileSpacing).toPx() }
 
     // Calculate total height needed for all tiles (including pushed down ones)
-    val maxBottomPosition = currentTiles.maxOfOrNull { tile ->
-        val baseBottom = tile.gridY + tile.size.rowSpan
-        // Add extra space if this tile is pushed down
-        val pushDownRows = pushedDownTiles[tile.id] ?: 0
-        baseBottom + pushDownRows
-    } ?: 0
+    val maxBottomPosition = if (currentTiles.isEmpty()) {
+        10 // Minimum height if no tiles
+    } else {
+        currentTiles.maxOfOrNull { tile ->
+            val baseBottom = tile.gridY + tile.size.rowSpan
+            // Add extra space if this tile is pushed down
+            val pushDownRows = pushedDownTiles[tile.id] ?: 0
+            baseBottom + pushDownRows
+        } ?: 10
+    }
     val totalHeight = (tileSize + tileSpacing) * maxBottomPosition + gridPadding + 100.dp
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .verticalScroll(rememberScrollState())
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .pointerInput(draggingTileId, dragEnabledTileId, showAppDrawer) {
+                    // Only detect swipe when not in drag/resize mode and drawer is closed
+                    if (draggingTileId == null && dragEnabledTileId == null && resizingTileId == null && !showAppDrawer) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                drawerSwipeOffset = 0f
+                            },
+                            onDragEnd = {
+                                val screenWidthPx = size.width.toFloat()
+                                // Swipe left detected if offset is negative and > 30% of screen
+                                if (drawerSwipeOffset < -screenWidthPx * 0.3f) {
+                                    onOpenAppDrawer()
+                                }
+                                drawerSwipeOffset = 0f
+                            },
+                            onDragCancel = {
+                                drawerSwipeOffset = 0f
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                // Only track left swipes (negative dragAmount)
+                                if (dragAmount < 0 || drawerSwipeOffset < 0) {
+                                    drawerSwipeOffset = (drawerSwipeOffset + dragAmount).coerceAtMost(0f)
+                                    change.consume()
+                                }
+                            }
+                        )
+                    }
+                }
+                .verticalScroll(rememberScrollState())
+        ) {
         Box(
             modifier = Modifier
                 .size(width = screenWidth, height = totalHeight)
@@ -218,6 +260,32 @@ fun LauncherHomeScreen(
                     )
                 }
             }
+        }
+        }
+
+        // App Drawer - follows swipe
+        val screenWidthPx = with(density) { screenWidth.toPx() }
+        val drawerOffsetPx = if (showAppDrawer) {
+            0f
+        } else {
+            // Start off-screen right, move left as user swipes
+            screenWidthPx + drawerSwipeOffset
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset { IntOffset(drawerOffsetPx.toInt(), 0) }
+        ) {
+            AppDrawer(
+                apps = installedApps,
+                onAppClick = onAppClick,
+                onAddTile = onAddTile,
+                onClose = {
+                    drawerSwipeOffset = 0f
+                    onCloseAppDrawer()
+                }
+            )
         }
     }
 }
