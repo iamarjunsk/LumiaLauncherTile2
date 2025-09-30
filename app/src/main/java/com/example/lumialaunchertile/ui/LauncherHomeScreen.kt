@@ -42,14 +42,13 @@ fun LauncherHomeScreen(
 ) {
     var resizingTileId by remember { mutableStateOf<String?>(null) }
     var currentTiles by remember(tiles) { mutableStateOf(tiles) }
-    var originalTiles by remember(tiles) { mutableStateOf(tiles) }
     var draggingTileId by remember { mutableStateOf<String?>(null) }
     var dragEnabledTileId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
-    var dragStartGridPosition by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    var pushedDownTiles by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var dragStartPosition by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var drawerSwipeOffset by remember { mutableStateOf(0f) }
 
+    val gridLayoutManager = remember { GridLayoutManager(columns = 6) }
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val screenWidth = configuration.screenWidthDp.dp
@@ -61,15 +60,12 @@ fun LauncherHomeScreen(
     val tileSize = (screenWidth - (gridPadding * 2) - (tileSpacing * (columns - 1))) / columns
     val cellSizePx = with(density) { (tileSize + tileSpacing).toPx() }
 
-    // Calculate total height needed for all tiles (including pushed down ones)
+    // Calculate total height needed for all tiles
     val maxBottomPosition = if (currentTiles.isEmpty()) {
         10 // Minimum height if no tiles
     } else {
         currentTiles.maxOfOrNull { tile ->
-            val baseBottom = tile.gridY + tile.size.rowSpan
-            // Add extra space if this tile is pushed down
-            val pushDownRows = pushedDownTiles[tile.id] ?: 0
-            baseBottom + pushDownRows
+            tile.gridY + tile.size.rowSpan
         } ?: 10
     }
     val totalHeight = (tileSize + tileSpacing) * maxBottomPosition + gridPadding + 100.dp
@@ -121,19 +117,16 @@ fun LauncherHomeScreen(
         ) {
             currentTiles.forEach { tile ->
                 val isDragging = draggingTileId == tile.id
-                val pushDownRows = pushedDownTiles[tile.id] ?: 0
 
-                // Calculate base position
+                // Calculate base position from tile's grid coordinates
                 val baseXOffset = (tileSize + tileSpacing) * tile.gridX
                 val baseYOffset = (tileSize + tileSpacing) * tile.gridY
-
-                // If pushed down, add offset based on number of rows
-                val pushDownOffset = (tileSize + tileSpacing) * pushDownRows
 
                 Box(
                     modifier = Modifier
                         .offset {
                             if (isDragging) {
+                                // Tile follows finger smoothly during drag
                                 val baseXPx = baseXOffset.roundToPx()
                                 val baseYPx = baseYOffset.roundToPx()
                                 IntOffset(
@@ -141,10 +134,10 @@ fun LauncherHomeScreen(
                                     (baseYPx + dragOffset.y).roundToInt()
                                 )
                             } else {
-                                val pushDownPx = pushDownOffset.roundToPx()
+                                // Normal position
                                 IntOffset(
                                     baseXOffset.roundToPx(),
-                                    baseYOffset.roundToPx() + pushDownPx
+                                    baseYOffset.roundToPx()
                                 )
                             }
                         }
@@ -172,39 +165,22 @@ fun LauncherHomeScreen(
                         onResize = {
                             val newSize = getNextTileSize(tile.size)
 
-                            // Check if the new size fits within grid bounds
-                            if (tile.gridX + newSize.columnSpan > columns) {
-                                // Can't resize - would exceed grid width
-                                return@TileItem
-                            }
+                            // Use GridLayoutManager to attempt resize
+                            val resizedTile = gridLayoutManager.resizeTile(tile, newSize, currentTiles)
 
-                            // Calculate which tiles need to be pushed down due to resize
-                            val pushDownMap = calculateCascadingPushDown(
-                                tile.gridX,
-                                tile.gridY,
-                                newSize,
-                                currentTiles,
-                                tile.id
-                            )
-
-                            // Apply the resize and push down affected tiles
-                            val updatedTiles = currentTiles.map { t ->
-                                if (t.id == tile.id) {
-                                    // Resize this tile
-                                    t.copy(size = newSize)
-                                } else {
-                                    // Push down other tiles if needed
-                                    val pushDownRows = pushDownMap[t.id] ?: 0
-                                    if (pushDownRows > 0) {
-                                        t.copy(gridY = t.gridY + pushDownRows)
-                                    } else {
-                                        t
-                                    }
+                            if (resizedTile != null) {
+                                // Resize successful
+                                val updatedTiles = currentTiles.map { t ->
+                                    if (t.id == tile.id) resizedTile else t
                                 }
-                            }
 
-                            currentTiles = updatedTiles
-                            onTilesChanged(updatedTiles)
+                                // Apply grid compaction to fill gaps
+                                val compactedTiles = gridLayoutManager.compactGrid(updatedTiles)
+
+                                currentTiles = compactedTiles
+                                onTilesChanged(compactedTiles)
+                            }
+                            // If resizedTile is null, resize failed - do nothing
                         },
                         onDragStart = {
                             // Only allow drag if this tile is drag-enabled
@@ -212,84 +188,59 @@ fun LauncherHomeScreen(
                                 draggingTileId = tile.id
                                 resizingTileId = null
                                 dragOffset = Offset.Zero
-                                dragStartGridPosition = Pair(tile.gridX, tile.gridY)
-                                originalTiles = currentTiles
-                                pushedDownTiles = emptyMap()
+                                dragStartPosition = Pair(tile.gridX, tile.gridY)
                             }
                         },
                         onDrag = { delta ->
                             // Only allow drag if currently dragging this tile
                             if (draggingTileId == tile.id) {
                                 dragOffset += delta
-
-                                // Calculate current grid position of dragged tile
-                                val gridDeltaX = (dragOffset.x / cellSizePx).roundToInt()
-                                val gridDeltaY = (dragOffset.y / cellSizePx).roundToInt()
-                                val startPos = dragStartGridPosition ?: Pair(tile.gridX, tile.gridY)
-                                val currentGridX = (startPos.first + gridDeltaX)
-                                    .coerceIn(0, columns - tile.size.columnSpan)
-                                val currentGridY = (startPos.second + gridDeltaY)
-                                    .coerceAtLeast(0)
-
-                                // Calculate cascading push-down for all tiles
-                                pushedDownTiles = calculateCascadingPushDown(
-                                    currentGridX,
-                                    currentGridY,
-                                    tile.size,
-                                    originalTiles,
-                                    tile.id
-                                )
                             }
                         },
                         onDragEnd = {
                             if (draggingTileId != null && draggingTileId == tile.id) {
-                                // Calculate new grid position based on total drag distance
+                                // Calculate target position
                                 val gridDeltaX = (dragOffset.x / cellSizePx).roundToInt()
                                 val gridDeltaY = (dragOffset.y / cellSizePx).roundToInt()
 
-                                val startPos = dragStartGridPosition ?: Pair(tile.gridX, tile.gridY)
-                                val newGridX = (startPos.first + gridDeltaX)
+                                val startPos = dragStartPosition ?: Pair(tile.gridX, tile.gridY)
+                                val targetGridX = (startPos.first + gridDeltaX)
                                     .coerceIn(0, columns - tile.size.columnSpan)
-                                val newGridY = (startPos.second + gridDeltaY)
+                                val targetGridY = (startPos.second + gridDeltaY)
                                     .coerceAtLeast(0)
 
-                                // Validate: check if position is within bounds and tile fits
-                                val isValidPosition = newGridX >= 0 &&
-                                        newGridX + tile.size.columnSpan <= columns &&
-                                        newGridY >= 0
+                                // Find nearest valid position using GridLayoutManager
+                                val validPosition = gridLayoutManager.findNearestValidPosition(
+                                    targetGridX,
+                                    targetGridY,
+                                    tile.size,
+                                    currentTiles,
+                                    tile.id
+                                )
 
-                                if (isValidPosition) {
-                                    // Create the dropped tile with new position
-                                    val droppedTile = tile.copy(gridX = newGridX, gridY = newGridY)
+                                if (validPosition != null) {
+                                    // Move tile to valid position
+                                    val movedTile = tile.copy(
+                                        gridX = validPosition.x,
+                                        gridY = validPosition.y
+                                    )
 
-                                    // Apply cascading push-down offsets to all affected tiles
-                                    val updatedTiles = originalTiles.map { t ->
-                                        if (t.id == tile.id) {
-                                            droppedTile
-                                        } else {
-                                            val pushDownRows = pushedDownTiles[t.id] ?: 0
-                                            if (pushDownRows > 0) {
-                                                t.copy(gridY = t.gridY + pushDownRows)
-                                            } else {
-                                                t
-                                            }
-                                        }
+                                    val updatedTiles = currentTiles.map { t ->
+                                        if (t.id == tile.id) movedTile else t
                                     }
 
-                                    currentTiles = updatedTiles
-                                    onTilesChanged(updatedTiles)
-                                } else {
-                                    // Invalid drop - restore original positions
-                                    currentTiles = originalTiles
+                                    // Apply grid compaction to fill gaps
+                                    val compactedTiles = gridLayoutManager.compactGrid(updatedTiles)
+
+                                    currentTiles = compactedTiles
+                                    onTilesChanged(compactedTiles)
                                 }
+                                // If no valid position found, tile stays in original position
 
                                 draggingTileId = null
-                                // Keep drag and resize enabled after drag ends
-                                // dragEnabledTileId stays as tile.id
                                 resizingTileId = tile.id
                                 dragOffset = Offset.Zero
-                                dragStartGridPosition = null
-                                pushedDownTiles = emptyMap()
+                                dragStartPosition = null
                             }
                         },
                         isResizeMode = resizingTileId == tile.id,
@@ -334,245 +285,4 @@ private fun getNextTileSize(currentSize: TileSize): TileSize {
         TileSize.MEDIUM -> TileSize.WIDE
         TileSize.WIDE -> TileSize.SMALL
     }
-}
-
-private fun calculateCascadingPushDown(
-    draggedTileGridX: Int,
-    draggedTileGridY: Int,
-    draggedTileSize: TileSize,
-    originalTiles: List<Tile>,
-    draggedTileId: String
-): Map<String, Int> {
-    // Map of tile ID to push-down offset (in rows)
-    val pushDownOffsets = mutableMapOf<String, Int>()
-
-    fun tilesOverlap(
-        x1: Int, y1: Int, width1: Int, height1: Int,
-        x2: Int, y2: Int, width2: Int, height2: Int
-    ): Boolean {
-        val xOverlap = x1 < x2 + width2 && x1 + width1 > x2
-        val yOverlap = y1 < y2 + height2 && y1 + height1 > y2
-        return xOverlap && yOverlap
-    }
-
-    // Find directly overlapping tiles
-    val directlyOverlapping = originalTiles.filter { tile ->
-        if (tile.id == draggedTileId) return@filter false
-
-        tilesOverlap(
-            draggedTileGridX, draggedTileGridY, draggedTileSize.columnSpan, draggedTileSize.rowSpan,
-            tile.gridX, tile.gridY, tile.size.columnSpan, tile.size.rowSpan
-        )
-    }
-
-    // Initialize: directly overlapping tiles get pushed by dragged tile's row span
-    directlyOverlapping.forEach { tile ->
-        pushDownOffsets[tile.id] = draggedTileSize.rowSpan
-    }
-
-    // Cascade: check if pushed tiles now overlap with tiles below
-    var hasChanges = true
-    var iterations = 0
-    val maxIterations = 50
-
-    while (hasChanges && iterations < maxIterations) {
-        hasChanges = false
-        iterations++
-
-        originalTiles.forEach { tile ->
-            if (tile.id == draggedTileId) return@forEach
-
-            val currentPushDown = pushDownOffsets[tile.id] ?: 0
-            val newY = tile.gridY + currentPushDown
-
-            // Check if this tile (at its new position) overlaps with any other tile
-            originalTiles.forEach { otherTile ->
-                if (otherTile.id == tile.id || otherTile.id == draggedTileId) return@forEach
-
-                val otherPushDown = pushDownOffsets[otherTile.id] ?: 0
-                val otherNewY = otherTile.gridY + otherPushDown
-
-                // Check if they overlap
-                if (tilesOverlap(
-                        tile.gridX, newY, tile.size.columnSpan, tile.size.rowSpan,
-                        otherTile.gridX, otherNewY, otherTile.size.columnSpan, otherTile.size.rowSpan
-                    )) {
-                    // Calculate how much we need to push the other tile
-                    val neededPushDown = (newY + tile.size.rowSpan) - otherTile.gridY
-                    if (neededPushDown > otherPushDown) {
-                        pushDownOffsets[otherTile.id] = neededPushDown
-                        hasChanges = true
-                    }
-                }
-            }
-        }
-    }
-
-    return pushDownOffsets
-}
-
-private fun resolveOverlaps(tiles: List<Tile>, columns: Int): List<Tile> {
-    val mutableTiles = tiles.toMutableList()
-
-    fun getOccupiedCells(tile: Tile): Set<Pair<Int, Int>> {
-        val cells = mutableSetOf<Pair<Int, Int>>()
-        for (x in tile.gridX until tile.gridX + tile.size.columnSpan) {
-            for (y in tile.gridY until tile.gridY + tile.size.rowSpan) {
-                cells.add(Pair(x, y))
-            }
-        }
-        return cells
-    }
-
-    fun tilesOverlap(tile1: Tile, tile2: Tile): Boolean {
-        if (tile1.id == tile2.id) return false
-        val cells1 = getOccupiedCells(tile1)
-        val cells2 = getOccupiedCells(tile2)
-        return cells1.any { it in cells2 }
-    }
-
-    fun canPlaceTile(tile: Tile, otherTiles: List<Tile>): Boolean {
-        // Check if within bounds
-        if (tile.gridX < 0 || tile.gridX + tile.size.columnSpan > columns || tile.gridY < 0) {
-            return false
-        }
-        // Check if overlaps with any other tile
-        return otherTiles.none { tilesOverlap(tile, it) }
-    }
-
-    fun findAvailablePosition(tile: Tile, otherTiles: List<Tile>, preferredDirection: String = "right"): Pair<Int, Int>? {
-        // Try multiple strategies to find a position
-        val strategies = when (preferredDirection) {
-            "right" -> listOf(
-                { x: Int, y: Int -> Pair(x + 1, y) },  // Move right
-                { x: Int, y: Int -> Pair(x, y + 1) },  // Move down
-                { x: Int, y: Int -> Pair(x - 1, y) },  // Move left
-            )
-            "left" -> listOf(
-                { x: Int, y: Int -> Pair(x - 1, y) },  // Move left
-                { x: Int, y: Int -> Pair(x, y + 1) },  // Move down
-                { x: Int, y: Int -> Pair(x + 1, y) },  // Move right
-            )
-            else -> listOf(
-                { x: Int, y: Int -> Pair(x, y + 1) },  // Move down
-                { x: Int, y: Int -> Pair(x + 1, y) },  // Move right
-                { x: Int, y: Int -> Pair(x - 1, y) },  // Move left
-            )
-        }
-
-        // Try each direction
-        for (strategy in strategies) {
-            var testX = tile.gridX
-            var testY = tile.gridY
-
-            for (attempt in 0..20) {
-                val (newX, newY) = strategy(testX, testY)
-                testX = newX
-                testY = newY
-
-                val testTile = tile.copy(gridX = testX, gridY = testY)
-                if (canPlaceTile(testTile, otherTiles)) {
-                    return Pair(testX, testY)
-                }
-            }
-        }
-
-        // If nothing works, try scanning the entire grid from the current row downwards
-        var row = tile.gridY
-        for (attempt in 0..50) {
-            for (col in 0..(columns - tile.size.columnSpan)) {
-                val testTile = tile.copy(gridX = col, gridY = row)
-                if (canPlaceTile(testTile, otherTiles)) {
-                    return Pair(col, row)
-                }
-            }
-            row++
-        }
-
-        return null
-    }
-
-    // The first tile is the dropped tile - it should stay in place
-    // All other tiles should move around it
-    if (mutableTiles.isEmpty()) return emptyList()
-
-    val droppedTile = mutableTiles[0]
-    val restTiles = mutableTiles.drop(1).toMutableList()
-
-    // Find all tiles that overlap with the dropped tile and need to move
-    val tilesToMove = mutableSetOf<String>()
-    restTiles.forEach { tile ->
-        if (tilesOverlap(droppedTile, tile)) {
-            tilesToMove.add(tile.id)
-        }
-    }
-
-    // Iteratively resolve overlaps
-    var hasChanges = true
-    var iterations = 0
-    val maxIterations = 50
-
-    while (hasChanges && iterations < maxIterations) {
-        hasChanges = false
-        iterations++
-
-        for (i in restTiles.indices) {
-            val currentTile = restTiles[i]
-
-            // Check overlap with dropped tile
-            if (tilesOverlap(currentTile, droppedTile)) {
-                hasChanges = true
-                tilesToMove.add(currentTile.id)
-
-                // Determine direction to push based on relative position to dropped tile
-                val direction = when {
-                    currentTile.gridX > droppedTile.gridX -> "right"
-                    currentTile.gridX < droppedTile.gridX -> "left"
-                    currentTile.gridY >= droppedTile.gridY -> "down"
-                    else -> "down"
-                }
-
-                val otherTiles = listOf(droppedTile) + restTiles.filterIndexed { index, _ -> index != i }
-                val newPosition = findAvailablePosition(currentTile, otherTiles, direction)
-
-                if (newPosition != null) {
-                    restTiles[i] = currentTile.copy(
-                        gridX = newPosition.first,
-                        gridY = newPosition.second
-                    )
-                }
-            }
-
-            // Check overlaps with other tiles
-            val otherRestTiles = restTiles.filterIndexed { index, _ -> index != i }
-            val overlappingWithOthers = otherRestTiles.filter { tilesOverlap(currentTile, it) }
-
-            if (overlappingWithOthers.isNotEmpty()) {
-                hasChanges = true
-
-                overlappingWithOthers.forEach { overlappingTile ->
-                    val tileIndex = restTiles.indexOfFirst { it.id == overlappingTile.id }
-                    if (tileIndex != -1 && tileIndex != i) {
-                        val direction = when {
-                            overlappingTile.gridX > currentTile.gridX -> "right"
-                            overlappingTile.gridX < currentTile.gridX -> "left"
-                            else -> "down"
-                        }
-
-                        val allOtherTiles = listOf(droppedTile) + restTiles.filter { it.id != overlappingTile.id }
-                        val newPosition = findAvailablePosition(overlappingTile, allOtherTiles, direction)
-
-                        if (newPosition != null) {
-                            restTiles[tileIndex] = overlappingTile.copy(
-                                gridX = newPosition.first,
-                                gridY = newPosition.second
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    return listOf(droppedTile) + restTiles
 }
