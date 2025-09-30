@@ -1,10 +1,19 @@
 package com.example.lumialaunchertile.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,7 +25,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -74,6 +85,25 @@ fun TileItem(
     val height = tileSize * tile.size.rowSpan + (4.dp * (tile.size.rowSpan - 1))
 
     var isInDragMode by remember { mutableStateOf(false) }
+
+    // Live tile animation state - cycles between different views
+    var liveContentState by remember { mutableStateOf(0) }
+    var messageIndex by remember { mutableStateOf(0) }
+
+    // Auto-cycle live content every 4 seconds (Windows Phone style)
+    LaunchedEffect(tile.liveContent) {
+        if (tile.liveContent != null && tile.liveContent.count > 0) {
+            while (true) {
+                delay(4000) // Change view every 4 seconds
+                liveContentState = (liveContentState + 1) % 3 // Cycle through 3 views
+
+                // If showing message preview, cycle through messages
+                if (liveContentState == 2 && tile.liveContent.messages.isNotEmpty()) {
+                    messageIndex = (messageIndex + 1) % tile.liveContent.messages.size
+                }
+            }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -157,37 +187,129 @@ fun TileItem(
                     // Medium and Wide tiles: Icon at top, label at bottom (Windows Phone style)
                     // Show live content if available
                     if (tile.liveContent != null && tile.liveContent.count > 0) {
-                        // Live tile with dynamic content
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            // Top section: Unread count badge
-                            Column {
-                                Text(
-                                    text = "${tile.liveContent.count}",
-                                    color = Color.White,
-                                    fontSize = 32.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = if (tile.liveContent.count == 1) "new message" else "new messages",
-                                    color = Color.White.copy(alpha = 0.9f),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Normal
-                                )
-                            }
+                        // Live tile with animated content (Windows Phone style)
+                        AnimatedContent(
+                            targetState = liveContentState,
+                            transitionSpec = {
+                                // Slide up animation (Windows Phone style)
+                                slideInVertically(
+                                    initialOffsetY = { fullHeight -> fullHeight },
+                                    animationSpec = tween(durationMillis = 500)
+                                ) + fadeIn(animationSpec = tween(durationMillis = 300)) togetherWith
+                                        slideOutVertically(
+                                            targetOffsetY = { fullHeight -> -fullHeight },
+                                            animationSpec = tween(durationMillis = 500)
+                                        ) + fadeOut(animationSpec = tween(durationMillis = 300))
+                            },
+                            label = "live_tile_content",
+                            modifier = Modifier.fillMaxSize()
+                        ) { state ->
+                            when (state) {
+                                0 -> {
+                                    // View 1: Icon + Unread count emphasis (large)
+                                    Column(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        // Icon at top
+                                        tile.icon?.let { icon ->
+                                            Image(
+                                                bitmap = icon,
+                                                contentDescription = tile.label,
+                                                modifier = Modifier.size(40.dp)
+                                            )
+                                        }
 
-                            // Bottom section: Message preview
-                            Text(
-                                text = tile.liveContent.text,
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                lineHeight = 14.sp
-                            )
+                                        // Count at bottom
+                                        Column {
+                                            Text(
+                                                text = "${tile.liveContent.count}",
+                                                color = Color.White,
+                                                fontSize = 48.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = if (tile.liveContent.count == 1) "new message" else "new messages",
+                                                color = Color.White.copy(alpha = 0.9f),
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                }
+                                1 -> {
+                                    // View 2: Icon + First message with count
+                                    Column(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        // Top: Icon and count badge
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            tile.icon?.let { icon ->
+                                                Image(
+                                                    bitmap = icon,
+                                                    contentDescription = tile.label,
+                                                    modifier = Modifier.size(36.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = "${tile.liveContent.count}",
+                                                color = Color.White,
+                                                fontSize = 24.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+
+                                        // First message preview
+                                        Text(
+                                            text = tile.liveContent.text,
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                            lineHeight = 16.sp
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    // View 3: Icon + Cycle through individual messages
+                                    val displayMessage = if (tile.liveContent.messages.isNotEmpty()) {
+                                        tile.liveContent.messages.getOrNull(messageIndex) ?: tile.liveContent.text
+                                    } else {
+                                        tile.liveContent.text
+                                    }
+
+                                    Column(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        // Icon at top
+                                        tile.icon?.let { icon ->
+                                            Image(
+                                                bitmap = icon,
+                                                contentDescription = tile.label,
+                                                modifier = Modifier.size(32.dp)
+                                            )
+                                        }
+
+                                        // Message text
+                                        Text(
+                                            text = displayMessage,
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 4,
+                                            overflow = TextOverflow.Ellipsis,
+                                            lineHeight = 16.sp
+                                        )
+                                    }
+                                }
+                            }
                         }
                     } else {
                         // Normal tile without live content

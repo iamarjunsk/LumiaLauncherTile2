@@ -11,7 +11,8 @@ enum class TileSize(val columnSpan: Int, val rowSpan: Int) {
 
 data class LiveTileContent(
     val count: Int = 0,
-    val text: String = ""
+    val text: String = "",
+    val messages: List<String> = emptyList()  // Multiple messages to cycle through
 )
 
 data class Tile(

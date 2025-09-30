@@ -26,11 +26,34 @@ class SmsManager(private val context: Context) {
 
     fun getUnreadMessagesInfo(): LiveTileContent {
         if (!hasReadSmsPermission()) {
-            return LiveTileContent(count = 0, text = "Grant SMS permission")
+            return LiveTileContent(count = 0, text = "Grant SMS permission", messages = emptyList())
         }
 
         try {
-            val uri = Uri.parse("content://sms/inbox")
+            val uri = Telephony.Sms.Inbox.CONTENT_URI
+            // CRITICAL: Only count UNREAD messages (READ = 0 means unread)
+            val selection = "${Telephony.Sms.READ} = ?"
+            val selectionArgs = arrayOf("0")  // 0 = unread, 1 = read
+
+            // Step 1: Get the actual total count of UNREAD messages ONLY (without LIMIT)
+            val countCursor: Cursor? = context.contentResolver.query(
+                uri,
+                arrayOf(Telephony.Sms._ID),
+                selection,
+                selectionArgs,
+                null
+            )
+
+            val actualUnreadCount = countCursor?.use { it.count } ?: 0
+            countCursor?.close()
+
+            android.util.Log.d("SmsManager", "Total UNREAD messages count: $actualUnreadCount")
+
+            if (actualUnreadCount == 0) {
+                return LiveTileContent(count = 0, text = "No new messages", messages = emptyList())
+            }
+
+            // Step 2: Get the recent 5 UNREAD messages for display (still filtering READ = 0)
             val projection = arrayOf(
                 Telephony.Sms._ID,
                 Telephony.Sms.ADDRESS,
@@ -38,48 +61,57 @@ class SmsManager(private val context: Context) {
                 Telephony.Sms.DATE,
                 Telephony.Sms.READ
             )
-            val selection = "${Telephony.Sms.READ} = ?"
-            val selectionArgs = arrayOf("0")
-            val sortOrder = "${Telephony.Sms.DATE} DESC"
+            val sortOrder = "${Telephony.Sms.DATE} DESC LIMIT 5"
 
-            val cursor: Cursor? = context.contentResolver.query(
+            val messagesCursor: Cursor? = context.contentResolver.query(
                 uri,
                 projection,
-                selection,
+                selection,  // Still using READ = 0 filter
                 selectionArgs,
                 sortOrder
             )
 
-            cursor?.use {
-                val unreadCount = it.count
+            val messagesList = mutableListOf<String>()
 
-                if (unreadCount == 0) {
-                    return LiveTileContent(count = 0, text = "No new messages")
-                }
+            messagesCursor?.use {
+                android.util.Log.d("SmsManager", "Fetched ${it.count} recent UNREAD messages for preview")
 
-                // Get the most recent unread message
-                if (it.moveToFirst()) {
+                // Collect up to 5 recent UNREAD messages for display
+                while (it.moveToNext() && messagesList.size < 5) {
                     val bodyIndex = it.getColumnIndex(Telephony.Sms.BODY)
                     val addressIndex = it.getColumnIndex(Telephony.Sms.ADDRESS)
+                    val readIndex = it.getColumnIndex(Telephony.Sms.READ)
 
                     val body = if (bodyIndex != -1) it.getString(bodyIndex) ?: "" else ""
                     val address = if (addressIndex != -1) it.getString(addressIndex) ?: "Unknown" else "Unknown"
+                    val isRead = if (readIndex != -1) it.getInt(readIndex) else 1
 
-                    // Format: "Sender: Message preview"
-                    val displayText = "$address: $body"
-
-                    return LiveTileContent(
-                        count = unreadCount,
-                        text = displayText
-                    )
+                    // Double-check: Only include if it's actually unread (READ = 0)
+                    if (isRead == 0) {
+                        // Format: "Sender: Message preview"
+                        messagesList.add("$address: $body")
+                        android.util.Log.d("SmsManager", "Added unread message from: $address")
+                    }
                 }
             }
+            messagesCursor?.close()
+
+            // Primary text is the most recent message
+            val primaryText = messagesList.firstOrNull() ?: "No messages"
+
+            android.util.Log.d("SmsManager", "Returning LiveTileContent with $actualUnreadCount UNREAD messages")
+
+            return LiveTileContent(
+                count = actualUnreadCount,  // ONLY UNREAD messages count
+                text = primaryText,
+                messages = messagesList
+            )
         } catch (e: Exception) {
             e.printStackTrace()
-            return LiveTileContent(count = 0, text = "Error reading SMS")
+            return LiveTileContent(count = 0, text = "Error reading SMS", messages = emptyList())
         }
 
-        return LiveTileContent(count = 0, text = "No messages")
+        return LiveTileContent(count = 0, text = "No messages", messages = emptyList())
     }
 
     fun getAllMessages(limit: Int = 50): List<SmsMessage> {
