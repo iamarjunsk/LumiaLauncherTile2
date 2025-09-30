@@ -1,0 +1,151 @@
+package com.example.lumialaunchertile.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.lumialaunchertile.model.Tile
+import com.example.lumialaunchertile.model.TileSize
+
+@Composable
+fun TileItem(
+    tile: Tile,
+    tileSize: Dp,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit = {},
+    onResize: () -> Unit = {},
+    isResizeMode: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && !isResizeMode) 0.95f else 1f,
+        animationSpec = tween(durationMillis = 100),
+        label = "tile_press_scale"
+    )
+
+    val width = tileSize * tile.size.columnSpan + (4.dp * (tile.size.columnSpan - 1))
+    val height = tileSize * tile.size.rowSpan + (4.dp * (tile.size.rowSpan - 1))
+
+    Box(
+        modifier = modifier
+            .size(width = width, height = height)
+            .scale(scale)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(tile.backgroundColor)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onLongPress = { onLongPress() },
+                        onTap = { if (!isResizeMode) onClick() }
+                    )
+                }
+                .padding(12.dp)
+        ) {
+            when (tile.size) {
+                TileSize.SMALL -> {
+                    // Small tiles: Icon only, centered
+                    tile.icon?.let { icon ->
+                        Image(
+                            bitmap = icon,
+                            contentDescription = tile.label,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .align(Alignment.Center)
+                        )
+                    }
+                }
+                else -> {
+                    // Medium and Wide tiles: Icon at top, label at bottom (Windows Phone style)
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        tile.icon?.let { icon ->
+                            Image(
+                                bitmap = icon,
+                                contentDescription = tile.label,
+                                modifier = Modifier.size(56.dp)
+                            )
+                        }
+
+                        Text(
+                            text = tile.label,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        // Resize icon at bottom-right vertex
+        AnimatedVisibility(
+            visible = isResizeMode,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomEnd)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(Color.White.copy(alpha = 0.9f), shape = CircleShape)
+                    .clickable { onResize() },
+                contentAlignment = Alignment.Center
+            ) {
+                ResizeIcon(modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun ResizeIcon(modifier: Modifier = Modifier) {
+    // Simple diagonal arrows icon representation
+    Box(modifier = modifier) {
+        Text(
+            text = "⇲",
+            fontSize = 16.sp,
+            color = Color.Black,
+            modifier = Modifier.align(Alignment.Center)
+        )
+    }
+}
