@@ -44,7 +44,7 @@ class PhoneManager(private val context: Context) {
                 CallLog.Calls.DURATION
             )
 
-            val sortOrder = "${CallLog.Calls.DATE} DESC LIMIT 5"
+            val sortOrder = "${CallLog.Calls.DATE} DESC"
 
             val cursor = context.contentResolver.query(
                 CallLog.Calls.CONTENT_URI,

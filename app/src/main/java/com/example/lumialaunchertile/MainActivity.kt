@@ -343,7 +343,9 @@ class MainActivity : ComponentActivity() {
                     tile.copy(liveContent = liveContent)
                 }
                 isPhoneApp(tile.packageName) && tile.size != com.example.lumialaunchertile.model.TileSize.SMALL -> {
+                    Log.d("MainActivity", "Updating Phone tile: ${tile.packageName}, size: ${tile.size}")
                     val liveContent = phoneManager.getRecentCalls()
+                    Log.d("MainActivity", "Phone live content: count=${liveContent.count}, text=${liveContent.text}")
                     tile.copy(liveContent = liveContent)
                 }
                 isPhotosApp(tile.packageName) && tile.size != com.example.lumialaunchertile.model.TileSize.SMALL -> {
@@ -404,9 +406,20 @@ class MainActivity : ComponentActivity() {
         val phonePackages = listOf(
             "com.google.android.dialer",            // Google Phone
             "com.android.dialer",                   // Stock Dialer
-            "com.samsung.android.dialer"            // Samsung Phone
+            "com.android.phone",                    // Stock Phone
+            "com.samsung.android.dialer",           // Samsung Phone
+            "com.samsung.android.contacts",         // Samsung Contacts (has dialer)
+            "com.android.contacts",                 // Stock Contacts (has dialer)
+            "com.coloros.dialer",                   // OnePlus/ColorOS Dialer
+            "com.oneplus.dialer",                   // OnePlus Dialer
+            "com.miui.phone",                       // MIUI Phone
+            "com.android.incallui"                  // In-Call UI
         )
-        return phonePackages.contains(packageName)
+        val isPhone = phonePackages.any { packageName.contains(it) }
+        if (isPhone) {
+            Log.d("MainActivity", "Phone app detected: $packageName")
+        }
+        return isPhone
     }
 
     private fun isPhotosApp(packageName: String): Boolean {
