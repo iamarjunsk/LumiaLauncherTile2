@@ -29,9 +29,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ZoomOutMap
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -1235,12 +1240,14 @@ fun TileItem(
             }
         }
 
-        // Resize icon at bottom-right vertex
+        // Resize icon at bottom-right vertex (half inside, half outside)
         AnimatedVisibility(
             visible = isResizeMode,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomEnd)
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 16.dp, y = 16.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -1253,12 +1260,14 @@ fun TileItem(
             }
         }
 
-        // Delete/Unpin icon at top-right vertex
+        // Delete/Unpin icon at top-right vertex (half inside, half outside)
         AnimatedVisibility(
             visible = isResizeMode,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopEnd)
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 16.dp, y = (-16).dp)
         ) {
             Box(
                 modifier = Modifier
@@ -1275,27 +1284,20 @@ fun TileItem(
 
 @Composable
 fun ResizeIcon(modifier: Modifier = Modifier) {
-    // Simple diagonal arrows icon representation
-    Box(modifier = modifier) {
-        Text(
-            text = "⇲",
-            fontSize = 16.sp,
-            color = Color.Black,
-            modifier = Modifier.align(Alignment.Center)
-        )
-    }
+    Icon(
+        imageVector = Icons.Default.ZoomOutMap,
+        contentDescription = "Resize",
+        tint = Color.Black,
+        modifier = modifier
+    )
 }
 
 @Composable
 fun DeleteIcon(modifier: Modifier = Modifier) {
-    // Simple X icon for delete/unpin
-    Box(modifier = modifier) {
-        Text(
-            text = "×",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            modifier = Modifier.align(Alignment.Center)
-        )
-    }
+    Icon(
+        imageVector = Icons.Default.Close,
+        contentDescription = "Delete",
+        tint = Color.White,
+        modifier = modifier
+    )
 }
