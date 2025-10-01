@@ -17,6 +17,7 @@ data class LiveTileContent(
     val weatherCondition: String = "",  // For weather tile
     val location: String = "",  // For weather tile
     val contactPhotoUris: List<String> = emptyList(),  // For contacts tile photos
+    val photoUris: List<String> = emptyList(),  // For photos tile - gallery photos
     val type: LiveTileType = LiveTileType.MESSAGE
 )
 
@@ -28,7 +29,8 @@ enum class LiveTileType {
     NEWS,
     PLAYSTORE,
     CONTACTS,
-    PHONE
+    PHONE,
+    PHOTOS
 }
 
 data class Tile(

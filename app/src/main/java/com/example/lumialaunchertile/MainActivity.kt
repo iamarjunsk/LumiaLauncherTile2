@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var newsManager: com.example.lumialaunchertile.manager.NewsManager
     private lateinit var contactsManager: com.example.lumialaunchertile.manager.ContactsManager
     private lateinit var phoneManager: com.example.lumialaunchertile.manager.PhoneManager
+    private lateinit var photosManager: com.example.lumialaunchertile.manager.PhotosManager
 
     private val requestSmsPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -86,6 +87,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val requestMediaPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            Log.d("MainActivity", "Media permission granted")
+        } else {
+            Log.d("MainActivity", "Media permission denied")
+            Toast.makeText(this, "Media permission required for live Photos tile", Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -96,6 +108,7 @@ class MainActivity : ComponentActivity() {
         newsManager = com.example.lumialaunchertile.manager.NewsManager(this)
         contactsManager = com.example.lumialaunchertile.manager.ContactsManager(this)
         phoneManager = com.example.lumialaunchertile.manager.PhoneManager(this)
+        photosManager = com.example.lumialaunchertile.manager.PhotosManager(this)
 
         // Request SMS permission if not granted
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS)
@@ -123,6 +136,21 @@ class MainActivity : ComponentActivity() {
             != PackageManager.PERMISSION_GRANTED
         ) {
             requestCallLogPermissionLauncher.launch(Manifest.permission.READ_CALL_LOG)
+        }
+
+        // Request Media/Photos permission if not granted
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestMediaPermissionLauncher.launch(Manifest.permission.READ_MEDIA_IMAGES)
+            }
+        } else {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestMediaPermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
         }
 
         setContent {
@@ -312,6 +340,10 @@ class MainActivity : ComponentActivity() {
                     val liveContent = phoneManager.getRecentCalls()
                     tile.copy(liveContent = liveContent)
                 }
+                isPhotosApp(tile.packageName) && tile.size != com.example.lumialaunchertile.model.TileSize.SMALL -> {
+                    val liveContent = photosManager.getRecentPhotos()
+                    tile.copy(liveContent = liveContent)
+                }
                 else -> tile
             }
         }
@@ -369,5 +401,17 @@ class MainActivity : ComponentActivity() {
             "com.samsung.android.dialer"            // Samsung Phone
         )
         return phonePackages.contains(packageName)
+    }
+
+    private fun isPhotosApp(packageName: String): Boolean {
+        // Common gallery/photos app package names
+        val photosPackages = listOf(
+            "com.google.android.apps.photos",       // Google Photos
+            "com.android.gallery3d",                 // Stock Gallery
+            "com.sec.android.gallery3d",             // Samsung Gallery
+            "com.miui.gallery",                      // MIUI Gallery
+            "com.oneplus.gallery"                    // OnePlus Gallery
+        )
+        return photosPackages.contains(packageName)
     }
 }

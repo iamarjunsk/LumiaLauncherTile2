@@ -12,6 +12,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
@@ -198,67 +199,180 @@ fun TileItem(
                             LiveTileType.PLAYSTORE -> true  // Always show Play Store info
                             LiveTileType.CONTACTS -> tile.liveContent.count > 0
                             LiveTileType.PHONE -> tile.liveContent.count > 0
+                            LiveTileType.PHOTOS -> tile.liveContent.count > 0
                         }
 
                         if (showLiveContent) {
                             // Contacts tile: No flip animation, render directly without AnimatedContent
                             if (tile.liveContent.type == LiveTileType.CONTACTS) {
-                                // Contacts tile - 3x3 grid with independent animations
+                                // Windows Phone People tile - Irregular mosaic with 3D flip animations
                                 val photoUris = tile.liveContent.contactPhotoUris
 
-                                // Light blue gradient for empty blocks
-                                val gradientBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color(0xFF4A9FD8),
-                                        Color(0xFF2E7FB8)
-                                    )
-                                )
-
                                 if (photoUris.isNotEmpty()) {
-                                    // Create 9 independent animation states (one for each grid cell)
-                                    val gridStates = remember { List(9) { mutableStateOf(it % photoUris.size) } }
+                                    // Define irregular grid blocks (Windows Phone style mosaic)
+                                    // Each block has: row, col, rowSpan, colSpan
+                                    data class TileBlock(val row: Int, val col: Int, val rowSpan: Int, val colSpan: Int, val index: Int)
 
-                                    // Launch independent animations for each cell with random delays
-                                    gridStates.forEachIndexed { index, cellState ->
+                                    val blocks = remember {
+                                        listOf(
+                                            TileBlock(0, 0, 2, 2, 0),  // Large 2x2 block top-left
+                                            TileBlock(0, 2, 1, 1, 1),  // Small 1x1 top-right
+                                            TileBlock(1, 2, 1, 1, 2),  // Small 1x1 middle-right
+                                            TileBlock(2, 0, 1, 1, 3),  // Small 1x1 bottom-left
+                                            TileBlock(2, 1, 1, 2, 4),  // Wide 1x2 bottom-middle/right
+                                        )
+                                    }
+
+                                    // Photo indices for each block with 3D flip state
+                                    val blockPhotos = remember { blocks.map { mutableStateOf(it.index % photoUris.size) } }
+                                    val blockRotations = remember { blocks.map { mutableStateOf(0f) } }
+
+                                    // Launch independent flip animations for each block
+                                    blockPhotos.forEachIndexed { index, photoState ->
+                                        val rotation = blockRotations[index]
                                         LaunchedEffect(photoUris) {
-                                            // Random initial delay for each cell (1-4 seconds)
-                                            delay((1000L..4000L).random())
+                                            // Random initial delay (2-6 seconds)
+                                            delay((2000L..6000L).random())
 
                                             while (true) {
-                                                cellState.value = (cellState.value + 1) % photoUris.size
-                                                // Random delay between changes (5-10 seconds) - increased duration
-                                                delay((5000L..10000L).random())
+                                                // Perform 3D flip animation
+                                                // Rotate to 90 degrees (hide current photo)
+                                                val startTime = System.currentTimeMillis()
+                                                while (rotation.value < 90f) {
+                                                    rotation.value = ((System.currentTimeMillis() - startTime) / 200f * 90f).coerceAtMost(90f)
+                                                    delay(16)
+                                                }
+
+                                                // Change photo at 90 degrees (invisible)
+                                                photoState.value = (photoState.value + 1) % photoUris.size
+
+                                                // Continue rotation to 180 degrees (show new photo)
+                                                while (rotation.value < 180f) {
+                                                    rotation.value = (90f + (System.currentTimeMillis() - startTime - 200) / 200f * 90f).coerceAtMost(180f)
+                                                    delay(16)
+                                                }
+
+                                                // Reset rotation
+                                                rotation.value = 0f
+
+                                                // Random delay before next flip (6-12 seconds)
+                                                delay((6000L..12000L).random())
                                             }
                                         }
                                     }
 
-                                    // 3x3 Grid layout
-                                    Column(
-                                        modifier = Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        for (row in 0 until 3) {
+                                    // Render irregular mosaic grid
+                                    androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize()) {
+                                        // Create 3 rows
+                                        Column(
+                                            modifier = Modifier.fillMaxSize(),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            // Row 0 (height = 2/4)
                                             Row(
-                                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                                modifier = Modifier.weight(2f).fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
                                             ) {
-                                                for (col in 0 until 3) {
-                                                    val cellIndex = row * 3 + col
+                                                // Large block 2x2
+                                                val block0Photo = blockPhotos[0].value
+                                                val block0Rotation = blockRotations[0].value
+                                                androidx.compose.foundation.layout.Box(
+                                                    modifier = Modifier.weight(2f).fillMaxSize()
+                                                        .graphicsLayer {
+                                                            rotationY = block0Rotation
+                                                            cameraDistance = 12f * density
+                                                        }
+                                                ) {
+                                                    coil.compose.AsyncImage(
+                                                        model = android.net.Uri.parse(photoUris[block0Photo]),
+                                                        contentDescription = "Contact",
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                                    )
+                                                }
 
+                                                // Column for two small blocks
+                                                Column(
+                                                    modifier = Modifier.weight(1f).fillMaxSize(),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    // Small block 1x1 (top-right)
+                                                    val block1Photo = blockPhotos[1].value
+                                                    val block1Rotation = blockRotations[1].value
                                                     androidx.compose.foundation.layout.Box(
-                                                        modifier = Modifier.weight(1f).fillMaxSize()
+                                                        modifier = Modifier.weight(1f).fillMaxWidth()
+                                                            .graphicsLayer {
+                                                                rotationY = block1Rotation
+                                                                cameraDistance = 12f * density
+                                                            }
                                                     ) {
-                                                        // Always show contact photo by cycling through available photos
-                                                        val currentPhotoIndex = gridStates[cellIndex].value
-                                                        val photoUri = photoUris[currentPhotoIndex]
-
                                                         coil.compose.AsyncImage(
-                                                            model = android.net.Uri.parse(photoUri),
+                                                            model = android.net.Uri.parse(photoUris[block1Photo]),
                                                             contentDescription = "Contact",
                                                             modifier = Modifier.fillMaxSize(),
                                                             contentScale = androidx.compose.ui.layout.ContentScale.Crop
                                                         )
                                                     }
+
+                                                    // Small block 1x1 (middle-right)
+                                                    val block2Photo = blockPhotos[2].value
+                                                    val block2Rotation = blockRotations[2].value
+                                                    androidx.compose.foundation.layout.Box(
+                                                        modifier = Modifier.weight(1f).fillMaxWidth()
+                                                            .graphicsLayer {
+                                                                rotationY = block2Rotation
+                                                                cameraDistance = 12f * density
+                                                            }
+                                                    ) {
+                                                        coil.compose.AsyncImage(
+                                                            model = android.net.Uri.parse(photoUris[block2Photo]),
+                                                            contentDescription = "Contact",
+                                                            modifier = Modifier.fillMaxSize(),
+                                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            // Row 2 (height = 1/3)
+                                            Row(
+                                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                // Small block 1x1 (bottom-left)
+                                                val block3Photo = blockPhotos[3].value
+                                                val block3Rotation = blockRotations[3].value
+                                                androidx.compose.foundation.layout.Box(
+                                                    modifier = Modifier.weight(1f).fillMaxSize()
+                                                        .graphicsLayer {
+                                                            rotationY = block3Rotation
+                                                            cameraDistance = 12f * density
+                                                        }
+                                                ) {
+                                                    coil.compose.AsyncImage(
+                                                        model = android.net.Uri.parse(photoUris[block3Photo]),
+                                                        contentDescription = "Contact",
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                                    )
+                                                }
+
+                                                // Wide block 1x2 (bottom-middle/right)
+                                                val block4Photo = blockPhotos[4].value
+                                                val block4Rotation = blockRotations[4].value
+                                                androidx.compose.foundation.layout.Box(
+                                                    modifier = Modifier.weight(2f).fillMaxSize()
+                                                        .graphicsLayer {
+                                                            rotationY = block4Rotation
+                                                            cameraDistance = 12f * density
+                                                        }
+                                                ) {
+                                                    coil.compose.AsyncImage(
+                                                        model = android.net.Uri.parse(photoUris[block4Photo]),
+                                                        contentDescription = "Contact",
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                                    )
                                                 }
                                             }
                                         }
@@ -271,6 +385,87 @@ fun TileItem(
                                     ) {
                                         Text(
                                             text = "No favorite contacts with photos",
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            modifier = Modifier.padding(8.dp)
+                                        )
+                                    }
+                                }
+                            } else if (tile.liveContent.type == LiveTileType.PHOTOS) {
+                                // Windows Phone Photos tile - Slideshow with pan/zoom animations
+                                val photoUris = tile.liveContent.photoUris
+
+                                if (photoUris.isNotEmpty()) {
+                                    // Current photo index and animation state
+                                    var currentPhotoIndex by remember { mutableStateOf(0) }
+                                    var panX by remember { mutableStateOf(0f) }
+                                    var panY by remember { mutableStateOf(0f) }
+                                    var scale by remember { mutableStateOf(1f) }
+
+                                    // Auto-advance photos with Ken Burns effect (pan + zoom)
+                                    LaunchedEffect(photoUris) {
+                                        while (true) {
+                                            // Random Ken Burns effect parameters (reduced range to stay within bounds)
+                                            val startScale = kotlin.random.Random.nextFloat() * 0.15f + 1.0f
+                                            val endScale = kotlin.random.Random.nextFloat() * 0.15f + 1.05f
+                                            val startPanX = kotlin.random.Random.nextFloat() * 20f - 10f
+                                            val endPanX = kotlin.random.Random.nextFloat() * 20f - 10f
+                                            val startPanY = kotlin.random.Random.nextFloat() * 20f - 10f
+                                            val endPanY = kotlin.random.Random.nextFloat() * 20f - 10f
+
+                                            // Animate for 5 seconds
+                                            val duration = 5000L
+                                            val startTime = System.currentTimeMillis()
+
+                                            while (System.currentTimeMillis() - startTime < duration) {
+                                                val progress = (System.currentTimeMillis() - startTime).toFloat() / duration
+                                                scale = startScale + (endScale - startScale) * progress
+                                                panX = startPanX + (endPanX - startPanX) * progress
+                                                panY = startPanY + (endPanY - startPanY) * progress
+                                                delay(16)
+                                            }
+
+                                            // Move to next photo
+                                            currentPhotoIndex = (currentPhotoIndex + 1) % photoUris.size
+                                            // Reset animation
+                                            scale = 1f
+                                            panX = 0f
+                                            panY = 0f
+                                            delay(500) // Brief pause between photos
+                                        }
+                                    }
+
+                                    // Render current photo with Ken Burns effect
+                                    androidx.compose.foundation.layout.Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clipToBounds(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        coil.compose.AsyncImage(
+                                            model = photoUris[currentPhotoIndex],
+                                            contentDescription = "Photo",
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .graphicsLayer {
+                                                    scaleX = scale
+                                                    scaleY = scale
+                                                    translationX = panX
+                                                    translationY = panY
+                                                    clip = true
+                                                },
+                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                        )
+                                    }
+                                } else {
+                                    // No photos found
+                                    androidx.compose.foundation.layout.Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "No photos found",
                                             color = Color.White,
                                             fontSize = 14.sp,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -972,6 +1167,9 @@ fun TileItem(
                                 }
                                         LiveTileType.CONTACTS -> {
                                             // This should never be reached as CONTACTS is handled separately above
+                                        }
+                                        LiveTileType.PHOTOS -> {
+                                            // This should never be reached as PHOTOS is handled separately above
                                         }
                                     }
                                 }
