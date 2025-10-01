@@ -201,59 +201,132 @@ fun TileItem(
                         }
 
                         if (showLiveContent) {
-                            // Live tile with animated content (Windows Phone style)
-                            AnimatedContent(
-                            targetState = liveContentState,
-                            transitionSpec = {
-                                // Slide up animation (Windows Phone style)
-                                slideInVertically(
-                                    initialOffsetY = { fullHeight -> fullHeight },
-                                    animationSpec = tween(durationMillis = 500)
-                                ) + fadeIn(animationSpec = tween(durationMillis = 300)) togetherWith
-                                        slideOutVertically(
-                                            targetOffsetY = { fullHeight -> -fullHeight },
-                                            animationSpec = tween(durationMillis = 500)
-                                        ) + fadeOut(animationSpec = tween(durationMillis = 300))
-                            },
-                            label = "live_tile_content",
-                            modifier = Modifier.fillMaxSize()
-                        ) { state ->
-                            // Render based on tile type
-                            when (tile.liveContent.type) {
-                                LiveTileType.WEATHER -> {
-                                    // Weather tile views
-                                    when (state) {
-                                        0 -> {
-                                            // View 1: Icon + Temperature (large)
-                                            Column(
-                                                modifier = Modifier.fillMaxSize(),
-                                                verticalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                tile.icon?.let { icon ->
-                                                    Image(
-                                                        bitmap = icon,
-                                                        contentDescription = tile.label,
-                                                        modifier = Modifier.size(40.dp)
-                                                    )
-                                                }
+                            // Contacts tile: No flip animation, render directly without AnimatedContent
+                            if (tile.liveContent.type == LiveTileType.CONTACTS) {
+                                // Contacts tile - 3x3 grid with independent animations
+                                val photoUris = tile.liveContent.contactPhotoUris
 
-                                                Column {
-                                                    Text(
-                                                        text = tile.liveContent.temperature,
-                                                        color = Color.White,
-                                                        fontSize = 56.sp,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                    Text(
-                                                        text = tile.liveContent.weatherCondition,
-                                                        color = Color.White.copy(alpha = 0.9f),
-                                                        fontSize = 16.sp,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
+                                // Light blue gradient for empty blocks
+                                val gradientBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0xFF4A9FD8),
+                                        Color(0xFF2E7FB8)
+                                    )
+                                )
+
+                                if (photoUris.isNotEmpty()) {
+                                    // Create 9 independent animation states (one for each grid cell)
+                                    val gridStates = remember { List(9) { mutableStateOf(it % photoUris.size) } }
+
+                                    // Launch independent animations for each cell with random delays
+                                    gridStates.forEachIndexed { index, cellState ->
+                                        LaunchedEffect(photoUris) {
+                                            // Random initial delay for each cell (1-4 seconds)
+                                            delay((1000L..4000L).random())
+
+                                            while (true) {
+                                                cellState.value = (cellState.value + 1) % photoUris.size
+                                                // Random delay between changes (5-10 seconds) - increased duration
+                                                delay((5000L..10000L).random())
+                                            }
+                                        }
+                                    }
+
+                                    // 3x3 Grid layout
+                                    Column(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        for (row in 0 until 3) {
+                                            Row(
+                                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                for (col in 0 until 3) {
+                                                    val cellIndex = row * 3 + col
+
+                                                    androidx.compose.foundation.layout.Box(
+                                                        modifier = Modifier.weight(1f).fillMaxSize()
+                                                    ) {
+                                                        // Always show contact photo by cycling through available photos
+                                                        val currentPhotoIndex = gridStates[cellIndex].value
+                                                        val photoUri = photoUris[currentPhotoIndex]
+
+                                                        coil.compose.AsyncImage(
+                                                            model = android.net.Uri.parse(photoUri),
+                                                            contentDescription = "Contact",
+                                                            modifier = Modifier.fillMaxSize(),
+                                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
-                                        1 -> {
+                                    }
+                                } else {
+                                    // No favorite contacts with photos
+                                    androidx.compose.foundation.layout.Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "No favorite contacts with photos",
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            modifier = Modifier.padding(8.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                // All other tile types: use AnimatedContent with flip animation
+                                AnimatedContent(
+                                    targetState = liveContentState,
+                                    transitionSpec = {
+                                        slideInVertically(
+                                            initialOffsetY = { it },
+                                            animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing)
+                                        ) togetherWith slideOutVertically(
+                                            targetOffsetY = { -it },
+                                            animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing)
+                                        )
+                                    },
+                                    label = "live_tile_content"
+                                ) { state ->
+                                    when (tile.liveContent.type) {
+                                        LiveTileType.WEATHER -> {
+                                            when (state) {
+                                                0 -> {
+                                                    // View 1: Icon + Large temperature
+                                                    Column(
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        verticalArrangement = Arrangement.SpaceBetween
+                                                    ) {
+                                                        tile.icon?.let { icon ->
+                                                            Image(
+                                                                bitmap = icon,
+                                                                contentDescription = tile.label,
+                                                                modifier = Modifier.size(40.dp)
+                                                            )
+                                                        }
+
+                                                        Column {
+                                                            Text(
+                                                                text = tile.liveContent.temperature,
+                                                                color = Color.White,
+                                                                fontSize = 56.sp,
+                                                                fontWeight = FontWeight.Bold
+                                                            )
+                                                            Text(
+                                                                text = tile.liveContent.weatherCondition,
+                                                                color = Color.White.copy(alpha = 0.9f),
+                                                                fontSize = 16.sp,
+                                                                fontWeight = FontWeight.SemiBold
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                1 -> {
                                             // View 2: Location + Condition
                                             Column(
                                                 modifier = Modifier.fillMaxSize(),
@@ -805,177 +878,6 @@ fun TileItem(
                                         }
                                     }
                                 }
-                                LiveTileType.CONTACTS -> {
-                                    // Contacts tile - Windows Phone People tile style with varied photo grid
-                                    val photoUris = tile.liveContent.contactPhotoUris
-
-                                    // Light blue gradient for empty blocks
-                                    val gradientBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color(0xFF4A9FD8),
-                                            Color(0xFF2E7FB8)
-                                        )
-                                    )
-
-                                    // Windows Phone People tile irregular grid layout
-                                    Box(modifier = Modifier.fillMaxSize()) {
-                                        Column(
-                                            modifier = Modifier.fillMaxSize(),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            // Row 1: Large block (2/3) + Small block (1/3)
-                                            Row(
-                                                modifier = Modifier.weight(2f).fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                            ) {
-                                                // Large photo block
-                                                androidx.compose.foundation.layout.Box(
-                                                    modifier = Modifier.weight(2f).fillMaxSize()
-                                                ) {
-                                                    if (photoUris.isNotEmpty()) {
-                                                        coil.compose.AsyncImage(
-                                                            model = android.net.Uri.parse(photoUris[0]),
-                                                            contentDescription = "Contact",
-                                                            modifier = Modifier.fillMaxSize(),
-                                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                                        )
-                                                    } else {
-                                                        androidx.compose.foundation.layout.Box(
-                                                            modifier = Modifier.fillMaxSize().background(gradientBrush)
-                                                        )
-                                                    }
-                                                }
-
-                                                // Small photo block
-                                                androidx.compose.foundation.layout.Box(
-                                                    modifier = Modifier.weight(1f).fillMaxSize()
-                                                ) {
-                                                    if (photoUris.size > 1) {
-                                                        coil.compose.AsyncImage(
-                                                            model = android.net.Uri.parse(photoUris[1]),
-                                                            contentDescription = "Contact",
-                                                            modifier = Modifier.fillMaxSize(),
-                                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                                        )
-                                                    } else {
-                                                        androidx.compose.foundation.layout.Box(
-                                                            modifier = Modifier.fillMaxSize().background(gradientBrush)
-                                                        )
-                                                    }
-                                                }
-                                            }
-
-                                            // Row 2: Three equal blocks
-                                            Row(
-                                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                            ) {
-                                                for (i in 2..4) {
-                                                    androidx.compose.foundation.layout.Box(
-                                                        modifier = Modifier.weight(1f).fillMaxSize()
-                                                    ) {
-                                                        if (photoUris.size > i) {
-                                                            coil.compose.AsyncImage(
-                                                                model = android.net.Uri.parse(photoUris[i]),
-                                                                contentDescription = "Contact",
-                                                                modifier = Modifier.fillMaxSize(),
-                                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                                            )
-                                                        } else {
-                                                            androidx.compose.foundation.layout.Box(
-                                                                modifier = Modifier.fillMaxSize().background(gradientBrush)
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            // Row 3: Two equal blocks + Stacked small blocks
-                                            Row(
-                                                modifier = Modifier.weight(2f).fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                            ) {
-                                                // Block 1
-                                                androidx.compose.foundation.layout.Box(
-                                                    modifier = Modifier.weight(1f).fillMaxSize()
-                                                ) {
-                                                    if (photoUris.size > 5) {
-                                                        coil.compose.AsyncImage(
-                                                            model = android.net.Uri.parse(photoUris[5]),
-                                                            contentDescription = "Contact",
-                                                            modifier = Modifier.fillMaxSize(),
-                                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                                        )
-                                                    } else {
-                                                        androidx.compose.foundation.layout.Box(
-                                                            modifier = Modifier.fillMaxSize().background(gradientBrush)
-                                                        )
-                                                    }
-                                                }
-
-                                                // Block 2
-                                                androidx.compose.foundation.layout.Box(
-                                                    modifier = Modifier.weight(1f).fillMaxSize()
-                                                ) {
-                                                    if (photoUris.size > 6) {
-                                                        coil.compose.AsyncImage(
-                                                            model = android.net.Uri.parse(photoUris[6]),
-                                                            contentDescription = "Contact",
-                                                            modifier = Modifier.fillMaxSize(),
-                                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                                        )
-                                                    } else {
-                                                        androidx.compose.foundation.layout.Box(
-                                                            modifier = Modifier.fillMaxSize().background(gradientBrush)
-                                                        )
-                                                    }
-                                                }
-
-                                                // Stacked blocks (column of 2)
-                                                Column(
-                                                    modifier = Modifier.weight(1f).fillMaxSize(),
-                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                                ) {
-                                                    // Top small block
-                                                    androidx.compose.foundation.layout.Box(
-                                                        modifier = Modifier.weight(1f).fillMaxWidth()
-                                                    ) {
-                                                        if (photoUris.size > 7) {
-                                                            coil.compose.AsyncImage(
-                                                                model = android.net.Uri.parse(photoUris[7]),
-                                                                contentDescription = "Contact",
-                                                                modifier = Modifier.fillMaxSize(),
-                                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                                            )
-                                                        } else {
-                                                            androidx.compose.foundation.layout.Box(
-                                                                modifier = Modifier.fillMaxSize().background(gradientBrush)
-                                                            )
-                                                        }
-                                                    }
-
-                                                    // Bottom small block
-                                                    androidx.compose.foundation.layout.Box(
-                                                        modifier = Modifier.weight(1f).fillMaxWidth()
-                                                    ) {
-                                                        if (photoUris.size > 8) {
-                                                            coil.compose.AsyncImage(
-                                                                model = android.net.Uri.parse(photoUris[8]),
-                                                                contentDescription = "Contact",
-                                                                modifier = Modifier.fillMaxSize(),
-                                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                                            )
-                                                        } else {
-                                                            androidx.compose.foundation.layout.Box(
-                                                                modifier = Modifier.fillMaxSize().background(gradientBrush)
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
                                 LiveTileType.PHONE -> {
                                     // Phone tile views
                                     when (state) {
@@ -1068,8 +970,12 @@ fun TileItem(
                                         }
                                     }
                                 }
+                                        LiveTileType.CONTACTS -> {
+                                            // This should never be reached as CONTACTS is handled separately above
+                                        }
+                                    }
+                                }
                             }
-                        }
                         } else {
                 // Normal tile without live content (when showLiveContent is false)
                 Column(

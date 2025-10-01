@@ -59,7 +59,8 @@ class ContactsManager(private val context: Context) {
                 val hasPhoneIndex = it.getColumnIndex(ContactsContract.Contacts.HAS_PHONE_NUMBER)
                 val photoUriIndex = it.getColumnIndex(ContactsContract.Contacts.PHOTO_THUMBNAIL_URI)
 
-                while (it.moveToNext() && contactsList.size < 9) {
+                // Fetch ALL favorite contacts (no limit)
+                while (it.moveToNext()) {
                     val name = if (nameIndex >= 0) it.getString(nameIndex) else null
                     val hasPhone = if (hasPhoneIndex >= 0) it.getInt(hasPhoneIndex) > 0 else false
                     val photoUri = if (photoUriIndex >= 0) it.getString(photoUriIndex) else null
