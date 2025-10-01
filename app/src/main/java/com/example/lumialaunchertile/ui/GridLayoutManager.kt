@@ -221,4 +221,95 @@ class GridLayoutManager(private val columns: Int = 6) {
             tile.copy(size = newSize, gridX = it.x, gridY = it.y)
         }
     }
+
+    /**
+     * Pushes tiles down to make space for a dragged tile at the target position
+     * Returns updated list of tiles with repositioned tiles below the target
+     */
+    fun pushTilesDown(
+        draggedTile: Tile,
+        targetX: Int,
+        targetY: Int,
+        existingTiles: List<Tile>
+    ): List<Tile> {
+        val otherTiles = existingTiles.filter { it.id != draggedTile.id }
+
+        // Create a test tile at the target position
+        val testTile = draggedTile.copy(
+            gridX = targetX.coerceIn(0, columns - draggedTile.size.columnSpan),
+            gridY = targetY.coerceAtLeast(0)
+        )
+
+        val testTileCells = getOccupiedCells(testTile)
+
+        // Find all tiles that collide with the target position
+        val collidingTiles = otherTiles.filter { tile ->
+            val tileCells = getOccupiedCells(tile)
+            tileCells.any { it in testTileCells }
+        }
+
+        if (collidingTiles.isEmpty()) {
+            // No collision, no need to push tiles
+            return existingTiles
+        }
+
+        // Calculate how much to push down: find the bottom of the test tile
+        val testTileBottom = testTile.gridY + testTile.size.rowSpan
+
+        // Create a map of tile positions to update
+        val updatedPositions = mutableMapOf<String, Int>()
+
+        // For each colliding tile, calculate new Y position
+        collidingTiles.forEach { tile ->
+            // Push this tile below the test tile
+            val newY = testTileBottom
+            updatedPositions[tile.id] = newY
+        }
+
+        // Now recursively push any tiles that would collide with the moved tiles
+        var iterations = 0
+        val maxIterations = 50
+        var hasCollisions = true
+
+        while (hasCollisions && iterations < maxIterations) {
+            hasCollisions = false
+            iterations++
+
+            val currentPositions = otherTiles.associate { tile ->
+                tile.id to (updatedPositions[tile.id] ?: tile.gridY)
+            }
+
+            currentPositions.forEach { (tileId, tileY) ->
+                val tile = otherTiles.find { it.id == tileId } ?: return@forEach
+                val movedTile = tile.copy(gridY = tileY)
+                val movedTileCells = getOccupiedCells(movedTile)
+
+                // Check if this tile collides with any other tiles
+                otherTiles.forEach { otherTile ->
+                    if (otherTile.id != tileId) {
+                        val otherY = currentPositions[otherTile.id] ?: otherTile.gridY
+                        val otherMoved = otherTile.copy(gridY = otherY)
+                        val otherCells = getOccupiedCells(otherMoved)
+
+                        // Check for collision
+                        if (movedTileCells.any { it in otherCells }) {
+                            // Push the other tile down
+                            val newOtherY = movedTile.gridY + movedTile.size.rowSpan
+                            if (newOtherY > otherY) {
+                                updatedPositions[otherTile.id] = newOtherY
+                                hasCollisions = true
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Apply the position updates
+        return otherTiles.map { tile ->
+            updatedPositions[tile.id]?.let { newY ->
+                tile.copy(gridY = newY)
+            } ?: tile
+        }
+    }
 }

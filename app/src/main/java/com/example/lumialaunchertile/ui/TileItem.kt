@@ -62,6 +62,7 @@ fun TileItem(
     onClick: () -> Unit,
     onLongPress: () -> Unit = {},
     onResize: () -> Unit = {},
+    onDelete: () -> Unit = {},
     onDragStart: () -> Unit = {},
     onDrag: (Offset) -> Unit = {},
     onDragEnd: () -> Unit = {},
@@ -1251,6 +1252,24 @@ fun TileItem(
                 ResizeIcon(modifier = Modifier.size(20.dp))
             }
         }
+
+        // Delete/Unpin icon at top-right vertex
+        AnimatedVisibility(
+            visible = isResizeMode,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopEnd)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(Color.Red.copy(alpha = 0.9f), shape = CircleShape)
+                    .clickable { onDelete() },
+                contentAlignment = Alignment.Center
+            ) {
+                DeleteIcon(modifier = Modifier.size(20.dp))
+            }
+        }
     }
 }
 
@@ -1262,6 +1281,20 @@ fun ResizeIcon(modifier: Modifier = Modifier) {
             text = "⇲",
             fontSize = 16.sp,
             color = Color.Black,
+            modifier = Modifier.align(Alignment.Center)
+        )
+    }
+}
+
+@Composable
+fun DeleteIcon(modifier: Modifier = Modifier) {
+    // Simple X icon for delete/unpin
+    Box(modifier = modifier) {
+        Text(
+            text = "×",
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
             modifier = Modifier.align(Alignment.Center)
         )
     }

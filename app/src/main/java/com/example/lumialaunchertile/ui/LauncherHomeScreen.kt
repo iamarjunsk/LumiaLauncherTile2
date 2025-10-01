@@ -1,5 +1,8 @@
 package com.example.lumialaunchertile.ui
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -42,6 +45,7 @@ fun LauncherHomeScreen(
 ) {
     var resizingTileId by remember { mutableStateOf<String?>(null) }
     var currentTiles by remember(tiles) { mutableStateOf(tiles) }
+    var originalTilesBeforeDrag by remember { mutableStateOf<List<Tile>>(emptyList()) }
     var draggingTileId by remember { mutableStateOf<String?>(null) }
     var dragEnabledTileId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
@@ -122,23 +126,40 @@ fun LauncherHomeScreen(
                 val baseXOffset = (tileSize + tileSpacing) * tile.gridX
                 val baseYOffset = (tileSize + tileSpacing) * tile.gridY
 
+                // Target position for animation
+                val targetOffset = with(density) {
+                    IntOffset(
+                        baseXOffset.roundToPx(),
+                        baseYOffset.roundToPx()
+                    )
+                }
+
+                // Animate position changes with smooth spring animation
+                val animatedOffset by animateIntOffsetAsState(
+                    targetValue = targetOffset,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "tile_position_${tile.id}"
+                )
+
                 Box(
                     modifier = Modifier
                         .offset {
                             if (isDragging) {
                                 // Tile follows finger smoothly during drag
-                                val baseXPx = baseXOffset.roundToPx()
-                                val baseYPx = baseYOffset.roundToPx()
-                                IntOffset(
-                                    (baseXPx + dragOffset.x).roundToInt(),
-                                    (baseYPx + dragOffset.y).roundToInt()
-                                )
+                                with(density) {
+                                    val baseXPx = baseXOffset.roundToPx()
+                                    val baseYPx = baseYOffset.roundToPx()
+                                    IntOffset(
+                                        (baseXPx + dragOffset.x).roundToInt(),
+                                        (baseYPx + dragOffset.y).roundToInt()
+                                    )
+                                }
                             } else {
-                                // Normal position
-                                IntOffset(
-                                    baseXOffset.roundToPx(),
-                                    baseYOffset.roundToPx()
-                                )
+                                // Use animated position for smooth repositioning
+                                animatedOffset
                             }
                         }
                         .zIndex(if (isDragging) 1f else 0f)
@@ -182,6 +203,20 @@ fun LauncherHomeScreen(
                             }
                             // If resizedTile is null, resize failed - do nothing
                         },
+                        onDelete = {
+                            // Remove the tile from the list
+                            val updatedTiles = currentTiles.filter { it.id != tile.id }
+
+                            // Apply grid compaction to fill gaps
+                            val compactedTiles = gridLayoutManager.compactGrid(updatedTiles)
+
+                            currentTiles = compactedTiles
+                            onTilesChanged(compactedTiles)
+
+                            // Exit resize/drag mode
+                            resizingTileId = null
+                            dragEnabledTileId = null
+                        },
                         onDragStart = {
                             // Only allow drag if this tile is drag-enabled
                             if (dragEnabledTileId == tile.id) {
@@ -189,17 +224,21 @@ fun LauncherHomeScreen(
                                 resizingTileId = null
                                 dragOffset = Offset.Zero
                                 dragStartPosition = Pair(tile.gridX, tile.gridY)
+                                originalTilesBeforeDrag = currentTiles
                             }
                         },
                         onDrag = { delta ->
                             // Only allow drag if currently dragging this tile
                             if (draggingTileId == tile.id) {
                                 dragOffset += delta
+
+                                // Don't update tile positions during drag - just accumulate offset
+                                // Tiles will animate to final positions on dragEnd
                             }
                         },
                         onDragEnd = {
                             if (draggingTileId != null && draggingTileId == tile.id) {
-                                // Calculate target position
+                                // Calculate final target position
                                 val gridDeltaX = (dragOffset.x / cellSizePx).roundToInt()
                                 val gridDeltaY = (dragOffset.y / cellSizePx).roundToInt()
 
@@ -209,38 +248,31 @@ fun LauncherHomeScreen(
                                 val targetGridY = (startPos.second + gridDeltaY)
                                     .coerceAtLeast(0)
 
-                                // Find nearest valid position using GridLayoutManager
-                                val validPosition = gridLayoutManager.findNearestValidPosition(
+                                // Push tiles down at final position
+                                val pushedTiles = gridLayoutManager.pushTilesDown(
+                                    tile,
                                     targetGridX,
                                     targetGridY,
-                                    tile.size,
-                                    currentTiles,
-                                    tile.id
+                                    originalTilesBeforeDrag
                                 )
 
-                                if (validPosition != null) {
-                                    // Move tile to valid position
-                                    val movedTile = tile.copy(
-                                        gridX = validPosition.x,
-                                        gridY = validPosition.y
-                                    )
+                                // Move dragged tile to target position
+                                val updatedTiles = pushedTiles + tile.copy(
+                                    gridX = targetGridX,
+                                    gridY = targetGridY
+                                )
 
-                                    val updatedTiles = currentTiles.map { t ->
-                                        if (t.id == tile.id) movedTile else t
-                                    }
+                                // Apply grid compaction to fill any gaps
+                                val compactedTiles = gridLayoutManager.compactGrid(updatedTiles)
 
-                                    // Apply grid compaction to fill gaps
-                                    val compactedTiles = gridLayoutManager.compactGrid(updatedTiles)
-
-                                    currentTiles = compactedTiles
-                                    onTilesChanged(compactedTiles)
-                                }
-                                // If no valid position found, tile stays in original position
+                                currentTiles = compactedTiles
+                                onTilesChanged(compactedTiles)
 
                                 draggingTileId = null
                                 resizingTileId = tile.id
                                 dragOffset = Offset.Zero
                                 dragStartPosition = null
+                                originalTilesBeforeDrag = emptyList()
                             }
                         },
                         isResizeMode = resizingTileId == tile.id,

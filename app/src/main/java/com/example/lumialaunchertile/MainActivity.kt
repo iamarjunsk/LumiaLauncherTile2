@@ -243,22 +243,28 @@ class MainActivity : ComponentActivity() {
                             },
                             onAddTile = { app ->
                                 Log.d("MainActivity", "Adding tile for ${app.label}")
-                                // Find empty position and add tile
-                                val appInfoManager = AppInfoManager(this@MainActivity)
                                 val existingTiles = tiles!!
 
-                                // Find next available position
-                                val newPosition = findNextAvailablePosition(existingTiles)
-                                val newTile = appInfoManager.createTileFromApp(
-                                    app,
-                                    newPosition.first,
-                                    newPosition.second
-                                )
+                                // Check if tile already exists
+                                if (existingTiles.any { it.packageName == app.packageName }) {
+                                    Toast.makeText(this@MainActivity, "${app.label} is already on home screen", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    // Find empty position and add tile
+                                    val appInfoManager = AppInfoManager(this@MainActivity)
 
-                                tiles = existingTiles + newTile
-                                tilePreferences.saveTiles(tiles!!)
+                                    // Find next available position
+                                    val newPosition = findNextAvailablePosition(existingTiles)
+                                    val newTile = appInfoManager.createTileFromApp(
+                                        app,
+                                        newPosition.first,
+                                        newPosition.second
+                                    )
+
+                                    tiles = existingTiles + newTile
+                                    tilePreferences.saveTiles(tiles!!)
+                                    Toast.makeText(this@MainActivity, "Added ${app.label} to home", Toast.LENGTH_SHORT).show()
+                                }
                                 showAppDrawer = false
-                                Toast.makeText(this@MainActivity, "Added ${app.label} to home", Toast.LENGTH_SHORT).show()
                             },
                             modifier = Modifier.fillMaxSize()
                         )

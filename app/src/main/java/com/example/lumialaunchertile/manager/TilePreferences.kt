@@ -56,10 +56,18 @@ class TilePreferences(context: Context) {
             val appMap = installedApps.associateBy { it.packageName }
 
             val tiles = mutableListOf<Tile>()
+            val seenPackages = mutableSetOf<String>()
 
             for (i in 0 until jsonArray.length()) {
                 val jsonObject = jsonArray.getJSONObject(i)
                 val packageName = jsonObject.getString("packageName")
+
+                // Skip duplicate packages (keep only first occurrence)
+                if (seenPackages.contains(packageName)) {
+                    Log.d("TilePreferences", "Skipping duplicate tile for $packageName")
+                    continue
+                }
+                seenPackages.add(packageName)
 
                 // Get icon from installed apps
                 val appInfo = appMap[packageName]
@@ -78,7 +86,7 @@ class TilePreferences(context: Context) {
                 tiles.add(tile)
             }
 
-            Log.d("TilePreferences", "Loaded ${tiles.size} tiles")
+            Log.d("TilePreferences", "Loaded ${tiles.size} tiles (after deduplication)")
             return tiles
         } catch (e: Exception) {
             Log.e("TilePreferences", "Error loading tiles", e)
