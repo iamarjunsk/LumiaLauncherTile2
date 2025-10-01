@@ -36,6 +36,7 @@ fun AppDrawer(
     onAppClick: (AppInfo) -> Unit,
     onAddTile: (AppInfo) -> Unit,
     onClose: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -93,7 +94,10 @@ fun AppDrawer(
                 .background(Color.Black)
         ) {
             // Top bar
-            AppDrawerTopBar(onClose = onClose)
+            AppDrawerTopBar(
+                onClose = onClose,
+                onOpenSettings = onOpenSettings
+            )
 
             // Search bar
             AppDrawerSearchBar(
@@ -173,7 +177,8 @@ fun AppDrawer(
 
 @Composable
 private fun AppDrawerTopBar(
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -188,8 +193,16 @@ private fun AppDrawerTopBar(
             fontSize = 32.sp,
             fontWeight = FontWeight.Light
         )
-        TextButton(onClick = onClose) {
-            Text("×", fontSize = 32.sp, color = Color.White)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onOpenSettings) {
+                Text("⚙", fontSize = 28.sp, color = Color.White)
+            }
+            TextButton(onClick = onClose) {
+                Text("×", fontSize = 32.sp, color = Color.White)
+            }
         }
     }
 }

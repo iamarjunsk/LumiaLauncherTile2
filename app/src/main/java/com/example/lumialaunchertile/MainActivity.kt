@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private lateinit var tilePreferences: com.example.lumialaunchertile.manager.TilePreferences
+    private lateinit var settingsManager: com.example.lumialaunchertile.manager.SettingsManager
     private lateinit var smsManager: SmsManager
     private lateinit var calendarManager: com.example.lumialaunchertile.manager.CalendarManager
     private lateinit var newsManager: com.example.lumialaunchertile.manager.NewsManager
@@ -103,6 +104,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         tilePreferences = com.example.lumialaunchertile.manager.TilePreferences(this)
+        settingsManager = com.example.lumialaunchertile.manager.SettingsManager(this)
         smsManager = SmsManager(this)
         calendarManager = com.example.lumialaunchertile.manager.CalendarManager(this)
         newsManager = com.example.lumialaunchertile.manager.NewsManager(this)
@@ -157,7 +159,11 @@ class MainActivity : ComponentActivity() {
             var tiles by remember { mutableStateOf<List<Tile>?>(null) }
             var installedApps by remember { mutableStateOf<List<AppInfo>?>(null) }
             var showAppDrawer by remember { mutableStateOf(false) }
+            var showSettings by remember { mutableStateOf(false) }
             var errorMessage by remember { mutableStateOf<String?>(null) }
+
+            var accentColor by remember { mutableStateOf(settingsManager.getAccentColor()) }
+            var tileGap by remember { mutableStateOf(settingsManager.getTileGap()) }
 
             // Load apps and tiles asynchronously
             LaunchedEffect(Unit) {
@@ -223,51 +229,75 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     else -> {
-                        LauncherHomeScreen(
-                            tiles = tiles!!,
-                            installedApps = installedApps!!,
-                            showAppDrawer = showAppDrawer,
-                            onTileClick = { tile ->
-                                launchApp(tile)
-                            },
-                            onTilesChanged = { updatedTiles ->
-                                // No need to update live content here - will happen in periodic refresh
-                                tiles = updatedTiles
-                                tilePreferences.saveTiles(updatedTiles)
-                            },
-                            onOpenAppDrawer = { showAppDrawer = true },
-                            onCloseAppDrawer = { showAppDrawer = false },
-                            onAppClick = { app ->
-                                launchAppByPackage(app.packageName, app.label)
-                                showAppDrawer = false
-                            },
-                            onAddTile = { app ->
-                                Log.d("MainActivity", "Adding tile for ${app.label}")
-                                val existingTiles = tiles!!
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LauncherHomeScreen(
+                                tiles = tiles!!,
+                                installedApps = installedApps!!,
+                                showAppDrawer = showAppDrawer,
+                                onTileClick = { tile ->
+                                    launchApp(tile)
+                                },
+                                onTilesChanged = { updatedTiles ->
+                                    // No need to update live content here - will happen in periodic refresh
+                                    tiles = updatedTiles
+                                    tilePreferences.saveTiles(updatedTiles)
+                                },
+                                onOpenAppDrawer = { showAppDrawer = true },
+                                onCloseAppDrawer = { showAppDrawer = false },
+                                onAppClick = { app ->
+                                    launchAppByPackage(app.packageName, app.label)
+                                    showAppDrawer = false
+                                },
+                                onAddTile = { app ->
+                                    Log.d("MainActivity", "Adding tile for ${app.label}")
+                                    val existingTiles = tiles!!
 
-                                // Check if tile already exists
-                                if (existingTiles.any { it.packageName == app.packageName }) {
-                                    Toast.makeText(this@MainActivity, "${app.label} is already on home screen", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    // Find empty position and add tile
-                                    val appInfoManager = AppInfoManager(this@MainActivity)
+                                    // Check if tile already exists
+                                    if (existingTiles.any { it.packageName == app.packageName }) {
+                                        Toast.makeText(this@MainActivity, "${app.label} is already on home screen", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        // Find empty position and add tile
+                                        val appInfoManager = AppInfoManager(this@MainActivity)
 
-                                    // Find next available position
-                                    val newPosition = findNextAvailablePosition(existingTiles)
-                                    val newTile = appInfoManager.createTileFromApp(
-                                        app,
-                                        newPosition.first,
-                                        newPosition.second
-                                    )
+                                        // Find next available position
+                                        val newPosition = findNextAvailablePosition(existingTiles)
+                                        val newTile = appInfoManager.createTileFromApp(
+                                            app,
+                                            newPosition.first,
+                                            newPosition.second
+                                        )
 
-                                    tiles = existingTiles + newTile
-                                    tilePreferences.saveTiles(tiles!!)
-                                    Toast.makeText(this@MainActivity, "Added ${app.label} to home", Toast.LENGTH_SHORT).show()
-                                }
-                                showAppDrawer = false
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
+                                        tiles = existingTiles + newTile
+                                        tilePreferences.saveTiles(tiles!!)
+                                        Toast.makeText(this@MainActivity, "Added ${app.label} to home", Toast.LENGTH_SHORT).show()
+                                    }
+                                    showAppDrawer = false
+                                },
+                                onOpenSettings = {
+                                    showSettings = true
+                                    showAppDrawer = false
+                                },
+                                tileGap = tileGap,
+                                modifier = Modifier.fillMaxSize()
+                            )
+
+                            // Settings screen overlay
+                            if (showSettings) {
+                                com.example.lumialaunchertile.ui.SettingsScreen(
+                                    currentAccentColor = accentColor,
+                                    currentTileGap = tileGap,
+                                    onAccentColorChanged = { color ->
+                                        accentColor = color
+                                        settingsManager.setAccentColor(color)
+                                    },
+                                    onTileGapChanged = { gap ->
+                                        tileGap = gap
+                                        settingsManager.setTileGap(gap)
+                                    },
+                                    onClose = { showSettings = false }
+                                )
+                            }
+                        }
                     }
                 }
             }

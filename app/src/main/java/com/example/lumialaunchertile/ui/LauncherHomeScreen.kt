@@ -42,6 +42,8 @@ fun LauncherHomeScreen(
     onCloseAppDrawer: () -> Unit,
     onAppClick: (com.example.lumialaunchertile.manager.AppInfo) -> Unit,
     onAddTile: (com.example.lumialaunchertile.manager.AppInfo) -> Unit,
+    onOpenSettings: () -> Unit = {},
+    tileGap: Float = 4f,
     modifier: Modifier = Modifier
 ) {
     var resizingTileId by remember { mutableStateOf<String?>(null) }
@@ -65,7 +67,7 @@ fun LauncherHomeScreen(
     val density = LocalDensity.current
     val screenWidth = configuration.screenWidthDp.dp
     val gridPadding = 16.dp
-    val tileSpacing = 4.dp
+    val tileSpacing = tileGap.dp
     val columns = 6
 
     // Calculate tile size based on screen width
@@ -317,7 +319,8 @@ fun LauncherHomeScreen(
                 onClose = {
                     drawerSwipeOffset = 0f
                     onCloseAppDrawer()
-                }
+                },
+                onOpenSettings = onOpenSettings
             )
         }
     }
