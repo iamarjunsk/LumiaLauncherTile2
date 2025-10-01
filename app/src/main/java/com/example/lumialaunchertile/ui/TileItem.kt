@@ -170,7 +170,15 @@ fun TileItem(
                         )
                     }
                 }
-                .padding(12.dp)
+                .padding(
+                    // Reduce padding for Contacts and Photos live tiles for edge-to-edge effect
+                    if (tile.liveContent?.type == LiveTileType.CONTACTS ||
+                        tile.liveContent?.type == LiveTileType.PHOTOS) {
+                        0.dp
+                    } else {
+                        12.dp
+                    }
+                )
         ) {
             when (tile.size) {
                 TileSize.SMALL -> {
