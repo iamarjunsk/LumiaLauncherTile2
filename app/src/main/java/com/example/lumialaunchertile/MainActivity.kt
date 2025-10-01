@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var phoneManager: com.example.lumialaunchertile.manager.PhoneManager
     private lateinit var photosManager: com.example.lumialaunchertile.manager.PhotosManager
 
+    private var shouldRefreshTiles = false
+
     private val requestSmsPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -112,45 +114,63 @@ class MainActivity : ComponentActivity() {
         phoneManager = com.example.lumialaunchertile.manager.PhoneManager(this)
         photosManager = com.example.lumialaunchertile.manager.PhotosManager(this)
 
+        val prefs = getSharedPreferences("permissions", MODE_PRIVATE)
+
         // Request SMS permission if not granted
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS)
-            != PackageManager.PERMISSION_GRANTED
+            != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("sms_asked", false)
         ) {
+            prefs.edit().putBoolean("sms_asked", true).apply()
             requestSmsPermissionLauncher.launch(Manifest.permission.READ_SMS)
         }
 
         // Request Calendar permission if not granted
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR)
-            != PackageManager.PERMISSION_GRANTED
+            != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("calendar_asked", false)
         ) {
+            prefs.edit().putBoolean("calendar_asked", true).apply()
             requestCalendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
         }
 
         // Request Contacts permission if not granted
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS)
-            != PackageManager.PERMISSION_GRANTED
+            != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("contacts_asked", false)
         ) {
+            prefs.edit().putBoolean("contacts_asked", true).apply()
             requestContactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
         }
 
         // Request Call Log permission if not granted
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG)
-            != PackageManager.PERMISSION_GRANTED
+            != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("call_log_asked", false)
         ) {
+            prefs.edit().putBoolean("call_log_asked", true).apply()
             requestCallLogPermissionLauncher.launch(Manifest.permission.READ_CALL_LOG)
         }
 
         // Request Media/Photos permission if not granted
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            // Android 14+: Request both full and partial access
+            val hasFullAccess = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+            val hasPartialAccess = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+
+            if (!hasFullAccess && !hasPartialAccess && !prefs.getBoolean("media_asked", false)) {
+                prefs.edit().putBoolean("media_asked", true).apply()
+                requestMediaPermissionLauncher.launch(Manifest.permission.READ_MEDIA_IMAGES)
+            }
+        } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            // Android 13: Request READ_MEDIA_IMAGES (handles both full and limited access)
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES)
-                != PackageManager.PERMISSION_GRANTED
+                != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("media_asked", false)
             ) {
+                prefs.edit().putBoolean("media_asked", true).apply()
                 requestMediaPermissionLauncher.launch(Manifest.permission.READ_MEDIA_IMAGES)
             }
         } else {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED
+                != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("media_asked", false)
             ) {
+                prefs.edit().putBoolean("media_asked", true).apply()
                 requestMediaPermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
             }
         }
@@ -201,12 +221,18 @@ class MainActivity : ComponentActivity() {
             }
 
             // Refresh all live tiles periodically
-            LaunchedEffect(tiles) {
-                if (tiles != null) {
-                    while (true) {
-                        delay(10000) // Refresh every 10 seconds
-                        tiles = updateAllLiveTiles(tiles!!)
+            LaunchedEffect(Unit) {
+                while (tiles == null) {
+                    delay(100) // Wait for tiles to load
+                }
+                while (true) {
+                    // Check if we need to refresh immediately (e.g., after onResume)
+                    if (shouldRefreshTiles) {
+                        shouldRefreshTiles = false
+                        tiles = tiles?.let { updateAllLiveTiles(it) }
                     }
+                    delay(10000) // Refresh every 10 seconds
+                    tiles = tiles?.let { updateAllLiveTiles(it) }
                 }
             }
 
@@ -302,6 +328,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Log.d("MainActivity", "onResume - triggering tile refresh")
+        shouldRefreshTiles = true
     }
 
     private fun launchApp(tile: Tile) {

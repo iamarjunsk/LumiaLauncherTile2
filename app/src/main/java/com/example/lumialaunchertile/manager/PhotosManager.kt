@@ -13,10 +13,24 @@ class PhotosManager(private val context: Context) {
 
     private fun hasMediaPermission(): Boolean {
         return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
+            val fullAccess = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.READ_MEDIA_IMAGES
             ) == PackageManager.PERMISSION_GRANTED
+
+            // Also check for partial access (when user selects limited photos)
+            val partialAccess = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                false
+            }
+
+            val hasAccess = fullAccess || partialAccess
+            Log.d("PhotosManager", "hasMediaPermission: fullAccess=$fullAccess, partialAccess=$partialAccess, hasAccess=$hasAccess")
+            hasAccess
         } else {
             ContextCompat.checkSelfPermission(
                 context,
@@ -26,7 +40,10 @@ class PhotosManager(private val context: Context) {
     }
 
     fun getRecentPhotos(): LiveTileContent {
-        if (!hasMediaPermission()) {
+        val hasPermission = hasMediaPermission()
+        Log.d("PhotosManager", "getRecentPhotos called, hasPermission=$hasPermission")
+
+        if (!hasPermission) {
             Log.d("PhotosManager", "No media permission")
             return LiveTileContent(
                 count = 0,
@@ -41,7 +58,6 @@ class PhotosManager(private val context: Context) {
 
             val projection = arrayOf(
                 MediaStore.Images.Media._ID,
-                MediaStore.Images.Media.DATA,
                 MediaStore.Images.Media.DATE_TAKEN
             )
 
@@ -56,15 +72,22 @@ class PhotosManager(private val context: Context) {
             )
 
             cursor?.use {
-                val dataIndex = it.getColumnIndexOrThrow(MediaStore.Images.Media.DATA)
+                val idIndex = it.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                Log.d("PhotosManager", "Cursor count: ${it.count}")
 
                 // Get up to 20 recent photos
                 while (it.moveToNext() && photoUris.size < 20) {
-                    val photoPath = it.getString(dataIndex)
-                    if (!photoPath.isNullOrEmpty()) {
-                        photoUris.add("file://$photoPath")
-                    }
+                    val id = it.getLong(idIndex)
+                    val contentUri = android.content.ContentUris.withAppendedId(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        id
+                    )
+                    photoUris.add(contentUri.toString())
                 }
+            }
+
+            if (cursor == null) {
+                Log.e("PhotosManager", "Cursor is null - permission issue or no media")
             }
 
             val photoCount = photoUris.size
@@ -74,7 +97,7 @@ class PhotosManager(private val context: Context) {
                 else -> "$photoCount photos"
             }
 
-            Log.d("PhotosManager", "Found $photoCount photos")
+            Log.d("PhotosManager", "Found $photoCount photos, URIs: ${photoUris.take(3)}")
 
             return LiveTileContent(
                 count = photoCount,
