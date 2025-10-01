@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,13 +45,20 @@ fun LauncherHomeScreen(
     modifier: Modifier = Modifier
 ) {
     var resizingTileId by remember { mutableStateOf<String?>(null) }
-    var currentTiles by remember(tiles) { mutableStateOf(tiles) }
+    var currentTiles by remember { mutableStateOf(tiles) }
     var originalTilesBeforeDrag by remember { mutableStateOf<List<Tile>>(emptyList()) }
     var draggingTileId by remember { mutableStateOf<String?>(null) }
     var dragEnabledTileId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var dragStartPosition by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var drawerSwipeOffset by remember { mutableStateOf(0f) }
+
+    // Update currentTiles when tiles prop changes, but not while dragging
+    LaunchedEffect(tiles) {
+        if (draggingTileId == null && dragEnabledTileId == null) {
+            currentTiles = tiles
+        }
+    }
 
     val gridLayoutManager = remember { GridLayoutManager(columns = 6) }
     val configuration = LocalConfiguration.current
@@ -248,19 +256,23 @@ fun LauncherHomeScreen(
                                 val targetGridY = (startPos.second + gridDeltaY)
                                     .coerceAtLeast(0)
 
-                                // Push tiles down at final position
+                                // Remove dragged tile from current tiles first
+                                val tilesWithoutDragged = currentTiles.filter { it.id != tile.id }
+
+                                // Push other tiles down at final position
                                 val pushedTiles = gridLayoutManager.pushTilesDown(
                                     tile,
                                     targetGridX,
                                     targetGridY,
-                                    originalTilesBeforeDrag
+                                    tilesWithoutDragged
                                 )
 
-                                // Move dragged tile to target position
-                                val updatedTiles = pushedTiles + tile.copy(
+                                // Add dragged tile at new position
+                                val movedTile = tile.copy(
                                     gridX = targetGridX,
                                     gridY = targetGridY
                                 )
+                                val updatedTiles = pushedTiles + movedTile
 
                                 // Apply grid compaction to fill any gaps
                                 val compactedTiles = gridLayoutManager.compactGrid(updatedTiles)
