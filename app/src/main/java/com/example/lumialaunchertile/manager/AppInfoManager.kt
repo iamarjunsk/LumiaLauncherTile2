@@ -67,6 +67,13 @@ class AppInfoManager(private val context: Context) {
                 }
             }
 
+            // Add custom News app entry
+            uniqueApps["com.example.lumialaunchertile.news"] = AppInfo(
+                packageName = "com.example.lumialaunchertile.news",
+                label = "News",
+                iconBitmap = null  // Will use default tile rendering
+            )
+
             val apps = uniqueApps.values.toList().sortedBy { it.label.lowercase() }
             Log.d("AppInfoManager", "Successfully loaded ${apps.size} unique apps from ${resolveInfos.size} activities")
             apps

@@ -38,6 +38,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var tilePreferences: com.example.lumialaunchertile.manager.TilePreferences
     private lateinit var smsManager: SmsManager
     private lateinit var calendarManager: com.example.lumialaunchertile.manager.CalendarManager
+    private lateinit var newsManager: com.example.lumialaunchertile.manager.NewsManager
+    private lateinit var contactsManager: com.example.lumialaunchertile.manager.ContactsManager
+    private lateinit var phoneManager: com.example.lumialaunchertile.manager.PhoneManager
 
     private val requestSmsPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -61,6 +64,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val requestContactsPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            Log.d("MainActivity", "Contacts permission granted")
+        } else {
+            Log.d("MainActivity", "Contacts permission denied")
+            Toast.makeText(this, "Contacts permission required for live Contacts tile", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private val requestCallLogPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            Log.d("MainActivity", "Call log permission granted")
+        } else {
+            Log.d("MainActivity", "Call log permission denied")
+            Toast.makeText(this, "Call log permission required for live Phone tile", Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -68,6 +93,9 @@ class MainActivity : ComponentActivity() {
         tilePreferences = com.example.lumialaunchertile.manager.TilePreferences(this)
         smsManager = SmsManager(this)
         calendarManager = com.example.lumialaunchertile.manager.CalendarManager(this)
+        newsManager = com.example.lumialaunchertile.manager.NewsManager(this)
+        contactsManager = com.example.lumialaunchertile.manager.ContactsManager(this)
+        phoneManager = com.example.lumialaunchertile.manager.PhoneManager(this)
 
         // Request SMS permission if not granted
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS)
@@ -81,6 +109,20 @@ class MainActivity : ComponentActivity() {
             != PackageManager.PERMISSION_GRANTED
         ) {
             requestCalendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+        }
+
+        // Request Contacts permission if not granted
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestContactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+        }
+
+        // Request Call Log permission if not granted
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestCallLogPermissionLauncher.launch(Manifest.permission.READ_CALL_LOG)
         }
 
         setContent {
@@ -204,6 +246,12 @@ class MainActivity : ComponentActivity() {
 
     private fun launchAppByPackage(packageName: String, appLabel: String) {
         try {
+            // Handle custom News tile (live tile only, not a real app)
+            if (packageName == "com.example.lumialaunchertile.news") {
+                Toast.makeText(this, "News live tile - Check headlines here", Toast.LENGTH_SHORT).show()
+                return
+            }
+
             val intent = packageManager.getLaunchIntentForPackage(packageName)
             if (intent != null) {
                 startActivity(intent)
@@ -242,7 +290,7 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun updateAllLiveTiles(tiles: List<Tile>): List<Tile> {
         return tiles.map { tile ->
-            // Update Messages and Calendar live tiles
+            // Update all live tiles
             when {
                 isMessagingApp(tile.packageName) && tile.size != com.example.lumialaunchertile.model.TileSize.SMALL -> {
                     val liveContent = smsManager.getUnreadMessagesInfo()
@@ -250,6 +298,18 @@ class MainActivity : ComponentActivity() {
                 }
                 isCalendarApp(tile.packageName) && tile.size != com.example.lumialaunchertile.model.TileSize.SMALL -> {
                     val liveContent = calendarManager.getUpcomingEvents()
+                    tile.copy(liveContent = liveContent)
+                }
+                isNewsApp(tile.packageName) && tile.size != com.example.lumialaunchertile.model.TileSize.SMALL -> {
+                    val liveContent = newsManager.getNewsHeadlines()
+                    tile.copy(liveContent = liveContent)
+                }
+                isContactsApp(tile.packageName) && tile.size != com.example.lumialaunchertile.model.TileSize.SMALL -> {
+                    val liveContent = contactsManager.getRecentContacts()
+                    tile.copy(liveContent = liveContent)
+                }
+                isPhoneApp(tile.packageName) && tile.size != com.example.lumialaunchertile.model.TileSize.SMALL -> {
+                    val liveContent = phoneManager.getRecentCalls()
                     tile.copy(liveContent = liveContent)
                 }
                 else -> tile
@@ -277,5 +337,37 @@ class MainActivity : ComponentActivity() {
             "com.microsoft.office.outlook"          // Outlook (has calendar)
         )
         return calendarPackages.contains(packageName)
+    }
+
+    private fun isNewsApp(packageName: String): Boolean {
+        // Common news app package names and custom news tile
+        val newsPackages = listOf(
+            "com.google.android.apps.magazines",    // Google News
+            "com.microsoft.amp.apps.bingnews",      // Microsoft News
+            "flipboard.app",                        // Flipboard
+            "com.linkedin.android.news",            // LinkedIn News
+            "com.example.lumialaunchertile.news"    // Custom news tile
+        )
+        return newsPackages.contains(packageName)
+    }
+
+    private fun isContactsApp(packageName: String): Boolean {
+        // Common contacts app package names
+        val contactsPackages = listOf(
+            "com.google.android.contacts",          // Google Contacts
+            "com.android.contacts",                 // Stock Contacts
+            "com.samsung.android.app.contacts"      // Samsung Contacts
+        )
+        return contactsPackages.contains(packageName)
+    }
+
+    private fun isPhoneApp(packageName: String): Boolean {
+        // Common phone/dialer app package names
+        val phonePackages = listOf(
+            "com.google.android.dialer",            // Google Phone
+            "com.android.dialer",                   // Stock Dialer
+            "com.samsung.android.dialer"            // Samsung Phone
+        )
+        return phonePackages.contains(packageName)
     }
 }

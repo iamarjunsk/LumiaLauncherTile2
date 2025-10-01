@@ -194,6 +194,10 @@ fun TileItem(
                             LiveTileType.WEATHER -> tile.liveContent.temperature.isNotEmpty()
                             LiveTileType.EMAIL -> tile.liveContent.count > 0
                             LiveTileType.CALENDAR -> tile.liveContent.count > 0
+                            LiveTileType.NEWS -> tile.liveContent.count > 0
+                            LiveTileType.PLAYSTORE -> true  // Always show Play Store info
+                            LiveTileType.CONTACTS -> tile.liveContent.count > 0
+                            LiveTileType.PHONE -> tile.liveContent.count > 0
                         }
 
                         if (showLiveContent) {
@@ -602,6 +606,457 @@ fun TileItem(
 
                                                 Text(
                                                     text = displayEvent,
+                                                    color = Color.White,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 4,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                LiveTileType.NEWS -> {
+                                    // News tile views
+                                    when (state) {
+                                        0 -> {
+                                            // View 1: Icon + Top headline
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(40.dp)
+                                                    )
+                                                }
+
+                                                Text(
+                                                    text = tile.liveContent.text,
+                                                    color = Color.White,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 4,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 18.sp
+                                                )
+                                            }
+                                        }
+                                        1 -> {
+                                            // View 2: Icon + Second headline
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(36.dp)
+                                                    )
+                                                }
+
+                                                val secondHeadline = if (tile.liveContent.messages.size > 1) {
+                                                    tile.liveContent.messages[1]
+                                                } else {
+                                                    tile.liveContent.text
+                                                }
+
+                                                Text(
+                                                    text = secondHeadline,
+                                                    color = Color.White,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 3,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
+                                        }
+                                        else -> {
+                                            // View 3: Cycle through headlines
+                                            val displayHeadline = if (tile.liveContent.messages.isNotEmpty()) {
+                                                tile.liveContent.messages.getOrNull(messageIndex) ?: tile.liveContent.text
+                                            } else {
+                                                tile.liveContent.text
+                                            }
+
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(32.dp)
+                                                    )
+                                                }
+
+                                                Text(
+                                                    text = displayHeadline,
+                                                    color = Color.White,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 4,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                LiveTileType.PLAYSTORE -> {
+                                    // Play Store tile views
+                                    when (state) {
+                                        0 -> {
+                                            // View 1: Icon + Update count
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(40.dp)
+                                                    )
+                                                }
+
+                                                Text(
+                                                    text = if (tile.liveContent.count > 0) {
+                                                        "${tile.liveContent.count} app updates available"
+                                                    } else {
+                                                        "All apps up to date"
+                                                    },
+                                                    color = Color.White,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 4,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
+                                        }
+                                        1 -> {
+                                            // View 2: Icon + First update message
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(36.dp)
+                                                    )
+                                                }
+
+                                                val firstUpdate = if (tile.liveContent.messages.isNotEmpty()) {
+                                                    tile.liveContent.messages[0]
+                                                } else {
+                                                    tile.liveContent.text
+                                                }
+
+                                                Text(
+                                                    text = firstUpdate,
+                                                    color = Color.White,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 4,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
+                                        }
+                                        else -> {
+                                            // View 3: Cycle through update messages
+                                            val displayUpdate = if (tile.liveContent.messages.isNotEmpty()) {
+                                                tile.liveContent.messages.getOrNull(messageIndex) ?: tile.liveContent.text
+                                            } else {
+                                                tile.liveContent.text
+                                            }
+
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(32.dp)
+                                                    )
+                                                }
+
+                                                Text(
+                                                    text = displayUpdate,
+                                                    color = Color.White,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 4,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                LiveTileType.CONTACTS -> {
+                                    // Contacts tile - Windows Phone People tile style with varied photo grid
+                                    val photoUris = tile.liveContent.contactPhotoUris
+
+                                    // Light blue gradient for empty blocks
+                                    val gradientBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color(0xFF4A9FD8),
+                                            Color(0xFF2E7FB8)
+                                        )
+                                    )
+
+                                    // Windows Phone People tile irregular grid layout
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        Column(
+                                            modifier = Modifier.fillMaxSize(),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            // Row 1: Large block (2/3) + Small block (1/3)
+                                            Row(
+                                                modifier = Modifier.weight(2f).fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                // Large photo block
+                                                androidx.compose.foundation.layout.Box(
+                                                    modifier = Modifier.weight(2f).fillMaxSize()
+                                                ) {
+                                                    if (photoUris.isNotEmpty()) {
+                                                        coil.compose.AsyncImage(
+                                                            model = android.net.Uri.parse(photoUris[0]),
+                                                            contentDescription = "Contact",
+                                                            modifier = Modifier.fillMaxSize(),
+                                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                                        )
+                                                    } else {
+                                                        androidx.compose.foundation.layout.Box(
+                                                            modifier = Modifier.fillMaxSize().background(gradientBrush)
+                                                        )
+                                                    }
+                                                }
+
+                                                // Small photo block
+                                                androidx.compose.foundation.layout.Box(
+                                                    modifier = Modifier.weight(1f).fillMaxSize()
+                                                ) {
+                                                    if (photoUris.size > 1) {
+                                                        coil.compose.AsyncImage(
+                                                            model = android.net.Uri.parse(photoUris[1]),
+                                                            contentDescription = "Contact",
+                                                            modifier = Modifier.fillMaxSize(),
+                                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                                        )
+                                                    } else {
+                                                        androidx.compose.foundation.layout.Box(
+                                                            modifier = Modifier.fillMaxSize().background(gradientBrush)
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            // Row 2: Three equal blocks
+                                            Row(
+                                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                for (i in 2..4) {
+                                                    androidx.compose.foundation.layout.Box(
+                                                        modifier = Modifier.weight(1f).fillMaxSize()
+                                                    ) {
+                                                        if (photoUris.size > i) {
+                                                            coil.compose.AsyncImage(
+                                                                model = android.net.Uri.parse(photoUris[i]),
+                                                                contentDescription = "Contact",
+                                                                modifier = Modifier.fillMaxSize(),
+                                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                                            )
+                                                        } else {
+                                                            androidx.compose.foundation.layout.Box(
+                                                                modifier = Modifier.fillMaxSize().background(gradientBrush)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            // Row 3: Two equal blocks + Stacked small blocks
+                                            Row(
+                                                modifier = Modifier.weight(2f).fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                // Block 1
+                                                androidx.compose.foundation.layout.Box(
+                                                    modifier = Modifier.weight(1f).fillMaxSize()
+                                                ) {
+                                                    if (photoUris.size > 5) {
+                                                        coil.compose.AsyncImage(
+                                                            model = android.net.Uri.parse(photoUris[5]),
+                                                            contentDescription = "Contact",
+                                                            modifier = Modifier.fillMaxSize(),
+                                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                                        )
+                                                    } else {
+                                                        androidx.compose.foundation.layout.Box(
+                                                            modifier = Modifier.fillMaxSize().background(gradientBrush)
+                                                        )
+                                                    }
+                                                }
+
+                                                // Block 2
+                                                androidx.compose.foundation.layout.Box(
+                                                    modifier = Modifier.weight(1f).fillMaxSize()
+                                                ) {
+                                                    if (photoUris.size > 6) {
+                                                        coil.compose.AsyncImage(
+                                                            model = android.net.Uri.parse(photoUris[6]),
+                                                            contentDescription = "Contact",
+                                                            modifier = Modifier.fillMaxSize(),
+                                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                                        )
+                                                    } else {
+                                                        androidx.compose.foundation.layout.Box(
+                                                            modifier = Modifier.fillMaxSize().background(gradientBrush)
+                                                        )
+                                                    }
+                                                }
+
+                                                // Stacked blocks (column of 2)
+                                                Column(
+                                                    modifier = Modifier.weight(1f).fillMaxSize(),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    // Top small block
+                                                    androidx.compose.foundation.layout.Box(
+                                                        modifier = Modifier.weight(1f).fillMaxWidth()
+                                                    ) {
+                                                        if (photoUris.size > 7) {
+                                                            coil.compose.AsyncImage(
+                                                                model = android.net.Uri.parse(photoUris[7]),
+                                                                contentDescription = "Contact",
+                                                                modifier = Modifier.fillMaxSize(),
+                                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                                            )
+                                                        } else {
+                                                            androidx.compose.foundation.layout.Box(
+                                                                modifier = Modifier.fillMaxSize().background(gradientBrush)
+                                                            )
+                                                        }
+                                                    }
+
+                                                    // Bottom small block
+                                                    androidx.compose.foundation.layout.Box(
+                                                        modifier = Modifier.weight(1f).fillMaxWidth()
+                                                    ) {
+                                                        if (photoUris.size > 8) {
+                                                            coil.compose.AsyncImage(
+                                                                model = android.net.Uri.parse(photoUris[8]),
+                                                                contentDescription = "Contact",
+                                                                modifier = Modifier.fillMaxSize(),
+                                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                                            )
+                                                        } else {
+                                                            androidx.compose.foundation.layout.Box(
+                                                                modifier = Modifier.fillMaxSize().background(gradientBrush)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                LiveTileType.PHONE -> {
+                                    // Phone tile views
+                                    when (state) {
+                                        0 -> {
+                                            // View 1: Icon + Recent call text
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(40.dp)
+                                                    )
+                                                }
+
+                                                Text(
+                                                    text = tile.liveContent.text,
+                                                    color = Color.White,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 4,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
+                                        }
+                                        1 -> {
+                                            // View 2: Icon + Second call
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(36.dp)
+                                                    )
+                                                }
+
+                                                val secondCall = if (tile.liveContent.messages.size > 1) {
+                                                    tile.liveContent.messages[1]
+                                                } else {
+                                                    tile.liveContent.text
+                                                }
+
+                                                Text(
+                                                    text = secondCall,
+                                                    color = Color.White,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 4,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
+                                        }
+                                        else -> {
+                                            // View 3: Cycle through calls
+                                            val displayCall = if (tile.liveContent.messages.isNotEmpty()) {
+                                                tile.liveContent.messages.getOrNull(messageIndex) ?: tile.liveContent.text
+                                            } else {
+                                                tile.liveContent.text
+                                            }
+
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                tile.icon?.let { icon ->
+                                                    Image(
+                                                        bitmap = icon,
+                                                        contentDescription = tile.label,
+                                                        modifier = Modifier.size(32.dp)
+                                                    )
+                                                }
+
+                                                Text(
+                                                    text = displayCall,
                                                     color = Color.White,
                                                     fontSize = 13.sp,
                                                     fontWeight = FontWeight.Medium,
