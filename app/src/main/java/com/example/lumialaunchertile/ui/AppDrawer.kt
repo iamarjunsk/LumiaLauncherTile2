@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,11 +38,13 @@ fun AppDrawer(
     onAddTile: (AppInfo) -> Unit,
     onClose: () -> Unit,
     onOpenSettings: () -> Unit = {},
+    onUninstallApp: (AppInfo) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var showAlphabetGrid by remember { mutableStateOf(false) }
     var selectedApp by remember { mutableStateOf<AppInfo?>(null) }
+    var uninstallingApp by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
@@ -132,7 +135,8 @@ fun AppDrawer(
                             AppDrawerItem(
                                 app = item.appInfo,
                                 onClick = { onAppClick(item.appInfo) },
-                                onLongPress = { selectedApp = item.appInfo }
+                                onLongPress = { selectedApp = item.appInfo },
+                                isUninstalling = uninstallingApp == item.appInfo.packageName
                             )
                         }
                     }
@@ -161,13 +165,24 @@ fun AppDrawer(
             )
         }
 
-        // Pin to home dialog
+        // App actions dialog
         if (selectedApp != null) {
-            PinToHomeDialog(
-                app = selectedApp!!,
-                onConfirm = {
-                    onAddTile(selectedApp!!)
+            val appToAction = selectedApp!!  // Capture the app to avoid null pointer
+            AppActionsDialog(
+                app = appToAction,
+                onPinToHome = {
                     selectedApp = null
+                    onAddTile(appToAction)
+                },
+                onUninstall = {
+                    selectedApp = null
+                    uninstallingApp = appToAction.packageName
+                    onUninstallApp(appToAction)
+                    // Reset uninstalling state after a delay
+                    coroutineScope.launch {
+                        kotlinx.coroutines.delay(2000)
+                        uninstallingApp = null
+                    }
                 },
                 onDismiss = { selectedApp = null }
             )
@@ -255,11 +270,29 @@ private fun AppDrawerHeader(
 private fun AppDrawerItem(
     app: AppInfo,
     onClick: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    isUninstalling: Boolean = false
 ) {
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isUninstalling) 0.3f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(300),
+        label = "app_item_alpha"
+    )
+
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isUninstalling) 0.9f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(300),
+        label = "app_item_scale"
+    )
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer(
+                alpha = alpha,
+                scaleX = scale,
+                scaleY = scale
+            )
             .pointerInput(app.packageName) {
                 detectTapGestures(
                     onLongPress = { onLongPress() },
@@ -362,36 +395,55 @@ private fun AlphabetGridOverlay(
 }
 
 @Composable
-private fun PinToHomeDialog(
+private fun AppActionsDialog(
     app: AppInfo,
-    onConfirm: () -> Unit,
+    onPinToHome: () -> Unit,
+    onUninstall: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1A1A1A),
         title = {
-            Text(
-                text = app.label,
-                color = Color.White
-            )
+            Text(text = app.label, color = Color.White)
         },
         text = {
             Text(
-                text = "Add this app to your home screen?",
+                text = "Choose an action:",
                 color = Color.White.copy(alpha = 0.8f)
             )
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text("Pin to home", color = Color(0xFF0078D7))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        android.util.Log.e("AppDrawer", "!!!!! PIN TO HOME CLICKED FOR: ${app.packageName} !!!!!")
+                        onPinToHome()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0078D7))
+                ) {
+                    Text("Pin to home")
+                }
+                Button(
+                    onClick = {
+                        android.util.Log.e("AppDrawer", "!!!!! UNINSTALL CLICKED FOR: ${app.packageName} !!!!!")
+                        onUninstall()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
+                ) {
+                    Text("Uninstall")
+                }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel", color = Color.White.copy(alpha = 0.6f))
             }
-        },
-        containerColor = Color(0xFF1A1A1A),
-        tonalElevation = 8.dp
+        }
     )
 }

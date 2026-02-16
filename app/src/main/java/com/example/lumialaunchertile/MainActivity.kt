@@ -303,6 +303,9 @@ class MainActivity : ComponentActivity() {
                                     showSettings = true
                                     showAppDrawer = false
                                 },
+                                onUninstallApp = { app ->
+                                    uninstallApp(app.packageName)
+                                },
                                 tileGap = tileGap,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -356,6 +359,26 @@ class MainActivity : ComponentActivity() {
             }
         } catch (e: Exception) {
             Toast.makeText(this, "Cannot open $appLabel", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun uninstallApp(packageName: String) {
+        try {
+            Toast.makeText(this, "Opening app info for uninstall", Toast.LENGTH_LONG).show()
+            Log.d("MainActivity", "Opening app info to uninstall: $packageName")
+
+            // Open app info settings where user can uninstall
+            val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            intent.data = android.net.Uri.parse("package:$packageName")
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+
+            Log.d("MainActivity", "Intent created: action=${intent.action}, data=${intent.data}")
+
+            startActivity(intent)
+            Log.d("MainActivity", "App info screen launched successfully")
+        } catch (e: Exception) {
+            Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+            Log.e("MainActivity", "Error opening app info: $packageName", e)
         }
     }
 

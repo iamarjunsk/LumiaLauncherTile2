@@ -43,6 +43,7 @@ fun LauncherHomeScreen(
     onAppClick: (com.example.lumialaunchertile.manager.AppInfo) -> Unit,
     onAddTile: (com.example.lumialaunchertile.manager.AppInfo) -> Unit,
     onOpenSettings: () -> Unit = {},
+    onUninstallApp: (com.example.lumialaunchertile.manager.AppInfo) -> Unit = {},
     tileGap: Float = 4f,
     modifier: Modifier = Modifier
 ) {
@@ -320,7 +321,8 @@ fun LauncherHomeScreen(
                     drawerSwipeOffset = 0f
                     onCloseAppDrawer()
                 },
-                onOpenSettings = onOpenSettings
+                onOpenSettings = onOpenSettings,
+                onUninstallApp = onUninstallApp
             )
         }
     }
